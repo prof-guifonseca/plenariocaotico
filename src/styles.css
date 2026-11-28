@@ -53,6 +53,20 @@ textarea {
   max-width: 1440px;
   margin: 0 auto;
   overflow: hidden;
+  transition: background 0.35s ease;
+}
+
+.plenary-app-shell.is-madrugada {
+  background: radial-gradient(circle at 50% 0%, rgba(190, 18, 60, 0.22), transparent 58%);
+}
+
+.plenary-app-shell.is-madrugada .broadcast-header {
+  border-bottom-color: rgba(244, 63, 94, 0.42);
+}
+
+.plenary-app-shell.is-madrugada .ticker-badge {
+  background: #e11d48;
+  color: #fff;
 }
 
 /* Broadcast Header */
@@ -602,6 +616,22 @@ textarea {
   gap: 7px;
 }
 
+.stage-event-pill {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(212, 164, 70, 0.12);
+  border: 1px dashed rgba(212, 164, 70, 0.42);
+  color: var(--brass-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
+  max-width: 92%;
+}
+
 .turn-row {
   display: flex;
   align-items: flex-start;
@@ -1005,6 +1035,19 @@ textarea {
   border-color: rgba(52, 211, 153, 0.5);
   background: rgba(52, 211, 153, 0.15);
   color: #a7f3d0;
+}
+
+.tactical-chip.is-madrugada-btn {
+  border-color: rgba(167, 139, 250, 0.45);
+  background: rgba(139, 92, 246, 0.14);
+  color: #ddd6fe;
+}
+
+.tactical-chip.is-madrugada-btn.is-on {
+  border-color: #f43f5e;
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.38), rgba(124, 58, 237, 0.32));
+  color: #fff;
+  box-shadow: 0 0 14px rgba(244, 63, 94, 0.35);
 }
 
 /* Composer */
@@ -1771,32 +1814,49 @@ textarea {
     font-size: 10px;
   }
 
-  /* Compact 3-Camera Horizontal Strip on Mobile! */
+  /* Compact 4-Camera Strip on Mobile — all 4 deputies visible at once on 390px! */
   .plenary-stage {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    padding: 6px;
+    overflow: hidden;
+  }
+
+  .plenary-stage.cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .plenary-stage.cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .plenary-stage.is-crowded {
     display: flex;
-    gap: 6px;
-    padding: 6px 8px;
     overflow-x: auto;
     scrollbar-width: none;
   }
 
-  .plenary-stage::-webkit-scrollbar {
+  .plenary-stage.is-crowded::-webkit-scrollbar {
     display: none;
   }
 
+  .plenary-stage.is-crowded .deputy-cam {
+    flex: 0 0 92px;
+  }
+
   .deputy-cam {
-    flex: 1 0 112px;
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 4px;
-    padding: 6px 5px;
-    border-radius: 10px;
+    gap: 3px;
+    padding: 5px 3px;
+    border-radius: 9px;
   }
 
   .deputy-cam-avatar-wrap {
-    width: 46px;
-    height: 46px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
   }
 
@@ -1804,7 +1864,7 @@ textarea {
     top: -1px;
     left: 50%;
     transform: translateX(-50%);
-    font-size: 7.5px;
+    font-size: 7px;
     padding: 1px 4px;
   }
 
@@ -1815,11 +1875,13 @@ textarea {
 
   .deputy-cam-top {
     justify-content: center;
-    gap: 3px;
+    gap: 2px;
+    width: 100%;
   }
 
   .deputy-cam-name {
-    font-size: 11.5px;
+    font-size: 10.5px;
+    max-width: 100%;
   }
 
   .deputy-cam-party,
@@ -1829,13 +1891,14 @@ textarea {
 
   .deputy-cam-status {
     margin-top: 0;
+    max-width: 100%;
   }
 
   .eq-status,
   .reaction-pill,
   .mood-idle-pill {
-    font-size: 9px;
-    padding: 1px 5px;
+    font-size: 8px;
+    padding: 1px 4px;
   }
 
   .plenary-main-grid {

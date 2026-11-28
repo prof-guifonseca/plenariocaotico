@@ -173,6 +173,7 @@ function sanitizeLedger(raw: unknown): PlenaryLedger {
         : base.currentTopic,
     roundCount,
     act: roundCount >= 5 ? 3 : roundCount >= 2 ? 2 : 1,
+    madrugadaMode: Boolean(obj.madrugadaMode),
     meters: {
       tumulto: clamp(
         typeof metersRaw.tumulto === "number" ? metersRaw.tumulto : base.meters.tumulto,
@@ -361,7 +362,7 @@ app.post("/api/plenary/orchestrate", async (c) => {
         : `Nova intervenção do visitante: ${userMessage || "Pauta aberta no plenário!"}`,
       schemaName: "plenary_orchestrate_plan",
       schema: buildOrchestrateSchema(activeIds) as unknown as Record<string, unknown>,
-      maxOutputTokens: 450,
+      maxOutputTokens: 1050,
     });
 
     const plan = sanitizeOrchestratorPlan(raw, activeIds, ledger.mutedDeputyIds);
@@ -446,7 +447,7 @@ app.post("/api/plenary/speak", async (c) => {
       instructions,
       input: `Fale agora como ${speaker.shortName} (${speaker.party}) no microfone do plenário.`,
       stream: true,
-      max_output_tokens: 720,
+      max_output_tokens: 1200,
     }),
     signal: c.req.raw.signal,
   });
@@ -519,18 +520,41 @@ app.post("/api/plenary/speak", async (c) => {
           processBlock(buffer);
         }
 
-        let cleaned = fullText
-          .trim()
-          .replace(/^["“]|["”]$/g, "")
-          .replace(new RegExp(`^${speaker.shortName}\\s*:\\s*`, "i"), "");
+        const stripOuterQuotes = (raw: string): string => {
+          const s = raw.trim();
+          if (
+            (s.startsWith('"') && s.endsWith('"') && s.indexOf('"', 1) === s.length - 1) ||
+            (s.startsWith("“") && s.endsWith("”") && s.indexOf("”", 1) === s.length - 1)
+          ) {
+            return s.slice(1, -1).trim();
+          }
+          return s;
+        };
 
-        // Automatic fast in-character retry if primary reasoning model emitted empty text
+        let cleaned = stripOuterQuotes(fullText).replace(
+          new RegExp(`^${speaker.shortName}\\s*:\\s*`, "i"),
+          ""
+        );
+
+        // Guard against rare mid-sentence truncation: trim cleanly to last complete sentence if long enough
+        if (cleaned.length >= 90 && !/[.!?…”"]$/.test(cleaned)) {
+          const lastStop = Math.max(
+            cleaned.lastIndexOf("!"),
+            cleaned.lastIndexOf("?"),
+            cleaned.lastIndexOf(".")
+          );
+          if (lastStop >= 65) {
+            cleaned = cleaned.slice(0, lastStop + 1).trim();
+          }
+        }
+
+        // Automatic fast in-character retry if primary reasoning model emitted empty/too-short text
         if (cleaned.length < 15 && !c.req.raw.signal.aborted) {
           const retryBody: Record<string, unknown> = {
             model: fallbackModel,
             instructions,
-            input: `Responda agora em 1 ou 2 frases curtas no papel de ${speaker.shortName} (${speaker.party}).`,
-            max_output_tokens: 260,
+            input: `Responda agora em 1 ou 2 frases curtas e completas no papel de ${speaker.shortName} (${speaker.party}).`,
+            max_output_tokens: 320,
           };
           if (/^gpt-5\.4/i.test(fallbackModel)) {
             retryBody.reasoning = { effort: "none" };
@@ -550,8 +574,7 @@ app.post("/api/plenary/speak", async (c) => {
               string,
               unknown
             >;
-            const retried = extractResponseText(retryJson)
-              .replace(/^["“]|["”]$/g, "")
+            const retried = stripOuterQuotes(extractResponseText(retryJson))
               .replace(new RegExp(`^${speaker.shortName}\\s*:\\s*`, "i"), "")
               .trim();
             if (retried.length >= 12) {
@@ -631,7 +654,7 @@ app.post("/api/plenary/director", async (c) => {
       userInput: "Avalie a rodada e retorne o JSON de telemetria e sugestões.",
       schemaName: "plenary_director_patch",
       schema: buildDirectorSchema(activeIds) as unknown as Record<string, unknown>,
-      maxOutputTokens: 520,
+      maxOutputTokens: 950,
     })) as PlenaryDirectorPatch;
 
     return c.json(raw);
@@ -679,7 +702,7 @@ app.post("/api/plenary/vote", async (c) => {
       userInput: `Abra o painel eletrônico agora para votar: "${topic}"`,
       schemaName: "plenary_nominal_vote",
       schema: buildNominalVoteSchema(activeIds) as unknown as Record<string, unknown>,
-      maxOutputTokens: 560,
+      maxOutputTokens: 950,
     })) as {
       pauta: string;
       resultado: NominalVoteRecord["resultado"];

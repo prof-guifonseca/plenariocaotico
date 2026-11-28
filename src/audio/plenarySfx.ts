@@ -65,6 +65,31 @@ class PlenarySoundEngine {
     });
   }
 
+  /** Cabo Jeremias sharp tactical referee/drill whistle */
+  playWhistle(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(2450, now);
+    lfo.frequency.setValueAtTime(36, now);
+    lfoGain.gain.setValueAtTime(140, now);
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + 0.32);
+    lfo.stop(now + 0.32);
+  }
+
   /** Short broadcast mic cut click + static pop */
   playMicCut(): void {
     const ctx = this.ensureContext();
@@ -101,11 +126,38 @@ class PlenarySoundEngine {
     osc.stop(now + 0.08);
   }
 
+  /** Gallery crowd reaction swell (oooh / clamor) */
+  playCrowdReact(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const bufferSize = Math.floor(ctx.sampleRate * 0.42);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * 0.18;
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(520, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(920, ctx.currentTime + 0.25);
+    filter.Q.value = 1.6;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.02, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.16, ctx.currentTime + 0.14);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start();
+  }
+
   /** Soft muffled gallery buzz */
   playMurmur(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
-    const bufferSize = ctx.sampleRate * 0.25;
+    const bufferSize = Math.floor(ctx.sampleRate * 0.25);
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {

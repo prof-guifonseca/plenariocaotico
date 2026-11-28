@@ -55,6 +55,7 @@ export function App() {
     setVisitorRole,
     toggleSfxMute,
     toggleAudioRadio,
+    toggleMadrugadaMode,
     resetSession,
     reopenSuspendedSession,
     findActById,
@@ -176,7 +177,11 @@ export function App() {
   };
 
   return (
-    <div className="plenary-app-shell">
+    <div
+      className={`plenary-app-shell ${
+        ledger.madrugadaMode ? "is-madrugada" : ""
+      }`}
+    >
       {/* Broadcast Top Bar */}
       <header className="broadcast-header">
         <div className="brand-cluster">
@@ -378,6 +383,17 @@ export function App() {
               onClick={() => void runPlenaryRound({ continueChaos: true })}
             >
               <Flame size={13} /> +1 Rodada de Caos
+            </button>
+
+            <button
+              type="button"
+              className={`tactical-chip is-madrugada-btn ${
+                ledger.madrugadaMode ? "is-on" : ""
+              }`}
+              onClick={toggleMadrugadaMode}
+              title="Alterna entre TV Câmara 22h e Modo Madrugada das 3h (baixaria máxima sem filtro!)"
+            >
+              🌙 {ledger.madrugadaMode ? "3h ON" : "Modo 3h"}
             </button>
 
             <button

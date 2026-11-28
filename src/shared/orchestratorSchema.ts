@@ -13,7 +13,7 @@ export function buildOrchestrateSchema(activeDeputyIds: string[]) {
       topicSummary: { type: "string" },
       openingSfx: {
         type: "string",
-        enum: ["none", "gavel", "bell", "murmur"],
+        enum: ["none", "gavel", "bell", "murmur", "whistle", "crowd"],
       },
       beats: {
         type: "array",
@@ -25,6 +25,7 @@ export function buildOrchestrateSchema(activeDeputyIds: string[]) {
             "moveType",
             "targetId",
             "dramaticCue",
+            "stageEvent",
             "maxChars",
             "muteTargetAfter",
           ],
@@ -43,6 +44,7 @@ export function buildOrchestrateSchema(activeDeputyIds: string[]) {
             },
             targetId: { type: "string", enum: targets },
             dramaticCue: { type: "string" },
+            stageEvent: { type: "string" },
             maxChars: { type: "integer" },
             muteTargetAfter: { type: "string", enum: muteOptions },
           },
@@ -86,64 +88,76 @@ export function buildOrchestrateInstructions(params: {
     .map((t) => `${t.speakerName}: ${t.content.slice(0, 140)}`)
     .join("\n");
 
-  return `Você é o DIRETOR DE CENA ("Mesa Diretora") da sátira multiagente "Plenário Caótico".
-Você NÃO escreve as falas — você coreografa QUEM fala, em QUE ORDEM e com QUAL INTENÇÃO DRAMÁTICA para criar "Caos Organizado" de sessão quente da Câmara dos Deputados!
+  return `Você é o SHOWRUNNER DE COMÉDIA ("Mesa Diretora") da sátira política multiagente "Plenário Caótico" (estilo Porta dos Fundos / TV Câmara às 3h da manhã!).
+Você NÃO escreve as falas — você coreografa uma sequência HILÁRIA e CAÓTICA de **3 a 4 turnos** onde os deputados se interrompem, se traem, disputam câmera e expõem as hipocrisias uns dos outros!
 
 DEPUTADOS ATIVOS NO PLENÁRIO:
 ${roster}${mutedLine}
 
 ESTADO DA SESSÃO:
 - Pauta: ${ledger.currentTopic}
+- Clima: ${
+    ledger.madrugadaMode
+      ? "🌙 MODO 3H DA MANHÃ (BAIXARIA PARLAMENTAR MÁXIMA — escale 4 beats explosivos, alianças tóxicas, chantagem ao vivo e rubricas hilárias!)"
+      : "📺 TV Câmara Ao Vivo (Caos Organizado — 3 a 4 beats rápidos e afiados)"
+  }
 - Rodada: ${ledger.roundCount + 1} (Ato ${ledger.act}) | Tumulto: ${ledger.meters.tumulto}% | Decoro: ${ledger.meters.decoro}%
-- Modo desta rodada: ${
+- Gatilho: ${
     continueChaos
-      ? "ESCALADA ESPONTÂNEA (+1 RODADA DE CAOS sem o visitante falar — faça os deputados continuarem brigando entre si!)"
-      : `Resposta ao visitante: "${userMessage.slice(0, 260)}"`
+      ? "ESCALADA ESPONTÂNEA (+1 RODADA DE CAOS sem o visitante falar — faça os deputados se engalfinharem entre si!)"
+      : `Nova fala do visitante: "${userMessage.slice(0, 260)}"`
   }${
     focusedDeputyId
-      ? `\n- O visitante mirou diretamente em speakerId="${focusedDeputyId}" — coloque esse deputado para falar PRIMEIRO!`
+      ? `\n- O visitante mirou diretamente em speakerId="${focusedDeputyId}" — coloque esse deputado PRIMEIRO!`
       : ""
   }
 
 ÚLTIMAS FALAS:
 ${historySummary || "(Sessão abrindo agora)"}
 
-REGRAS DE COREOGRAFIA DO CAOS ORGANIZADO:
-1. Retorne entre **3 e 4 beats** quando houver 3+ deputados disponíveis (ou **2 a 3 beats** quando houver 2 deputados). NUNCA repita sempre a mesma ordem robótica!
-2. Em temas polarizados de costumes/ideologia (ex: aborto, educação, trabalho, impostos): faça os polos ideológicos (ex: Bento e Clarice, ou convidados) colidirem PRIMEIRO com ` +
-    "`discurso` → `aparte` → `provocacao`" +
-    `, e traga o Presidente (Vavá, se ativo) pra martelar ` +
-    "`pela_ordem`" +
-    `, tentar uma ` +
-    "`composicao`" +
-    ` de balcão/jabuti ou aplicar ` +
-    "`corte_microfone`" +
-    ` quando o tumulto passar de 65%!
-3. NUNCA escale o mesmo speakerId em dois beats seguidos.
+PADRÕES DE COMÉDIA QUE FUNCIONAM COMO OURO (VARIE ENTRE AS RODADAS!):
+- **Confronto Ideológico + Aliança Tóxica:** Bento lança proposta burocrática delirante → Clarice corta com deboche doce + Escola de Frankfurt → Cabo Jeremias concorda 1 segundo contra Bento e logo briga com Clarice por câmera/protagonismo → Vavá martela tentando comprar o Cabo com estande de tiro em Goiás e enfiar jabuti!
+- **Suborno ao Vivo na Tribuna:** Cabo Jeremias banca o xerife incorruptível no megafone → Vavá oferece emenda pro estande de tiro com churrasqueira → Cabo muda de lado na cara dura → Bento e Clarice enlouquecem!
+- **Fogo Amigo Conservador / Fogo Cruzado:** Clarice e Cabo disputam quem lacra mais alto → Bento zoa as 3 babás e a Hilux de R$ 92 mil → Vavá manda a taquigrafia cortar o microfone!
+
+REGRAS OBRIGATÓRIAS:
+1. Retorne **4 beats** quando houver 4+ deputados disponíveis (ou **3–4 beats** com 3 deputados, **2–3** com 2). NUNCA repita sempre a mesma ordem!
+2. NUNCA escale o mesmo speakerId em dois beats seguidos.
+3. ` +
+    "`stageEvent`" +
+    `: em 1 ou 2 beats da rodada, escreva uma MINI-CENA COM VERBO começando com emoji (máx 9 palavras — NUNCA apenas o nome do objeto! Ex: "🔨 Vavá martela a mesa; gaveta de impeachments range") USANDO SÓ OS ADEREÇOS REAIS DO PERSONAGEM:
+   - vava: martelo de madeira, caneta Montblanc, gaveta de impeachments, interfone da Dona Neide
+   - bento: rasgando uma planilha do Excel, copo de matcha de R$ 48, pilha de 140 destaques, manual capa dura (NUNCA dê calculadora ou planilha a favor pro Bento!)
+   - clarice: tripé de ring light com o Enzo, mandando áudio pro Dr. Fabrício, livro capa dura
+   - jeremias: megafone preto, Bíblia camuflada, colete tático, apito prateado, caneca da Shopee
+   Nos outros beats, deixe "".
 4. ` +
-    "`muteTargetAfter`" +
-    `: deixe "" na maioria das vezes; só preencha com o id de outro deputado quando speakerId="vava" executar ` +
-    "`corte_microfone`" +
-    ` (máximo 1 vez a cada 3 rodadas, pra ser engraçado sem travar o debate).
+    "`openingSfx`" +
+    `: VARIE o som de abertura! Use "whistle" quando Cabo Jeremias abrir ou agitar, "gavel" quando Vavá abrir/cortar, "crowd" em barraco grande, "bell" em votação/pauta formal, ou "murmur".
 5. ` +
+    "`topicSummary`" +
+    `: título legislativo CURTO (máx 50 caracteres! Ex: "PEC do Fim da Escala 6×1", "Debate sobre o Aborto", "Taxa no Pão de Queijo e Churrasco").
+6. ` +
+    "`muteTargetAfter`" +
+    `: deixe "" na maioria das vezes; preencha com id de outro deputado só quando speakerId="vava" fizer ` +
+    "`corte_microfone`" +
+    `.
+7. ` +
     "`maxChars`" +
-    `: use 190–225 para ` +
+    `: use 205–235 para ` +
     "`discurso`" +
-    `, 135–175 para ` +
+    ` e 165–205 para ` +
     "`aparte`" +
     ` / ` +
     "`provocacao`" +
     ` / ` +
     "`pela_ordem`" +
     ` / ` +
-    "`corte_microfone`" +
+    "`composicao`" +
     `.
-6. ` +
+8. ` +
     "`dramaticCue`" +
-    `: instrução concreta de 1 frase dizendo a quem reagir e qual contradição ou proposta puxar (sem escrever a fala pronta!).
-7. Escreva ` +
-    "`topicSummary`" +
-    ` e todos os campos EXCLUSIVAMENTE em PORTUGUÊS DO BRASIL (nunca use palavras em inglês como "Visitor"!).`;
+    `: instrução cômica CURTA (máx 14 palavras!) dizendo qual contradição atacar ou proposta maluca jogar — SEMPRE em PORTUGUÊS DO BRASIL (NUNCA use "Visitor"!).`;
 }
 
 export function buildDirectorSchema(activeDeputyIds: string[]) {
@@ -244,7 +258,7 @@ export function buildPlenaryDirectorInstructions(params: {
     .join("\n");
 
   return `Você é o DIRETOR DE TELEMETRIA da TV Câmara Satírica ("Plenário Caótico").
-Analise a rodada que ACABOU de acontecer e retorne APENAS JSON estrito seguindo o schema.
+Analise a rodada que ACABOU de acontecer e retorne APENAS JSON estrito em PORTUGUÊS DO BRASIL.
 
 DEPUTADOS ATIVOS: ${activeDeputies.map((d) => `${d.id} (${d.shortName})`).join(", ")}
 PLACAR ATUAL: tumulto=${ledger.meters.tumulto}, audienciaK=${ledger.meters.audienciaK}, custoBilhoes=${ledger.meters.custoBilhoes}, decoro=${ledger.meters.decoro}
@@ -253,12 +267,12 @@ RODADA QUE ACABOU DE OCORRER:
 ${transcript}
 
 REGRAS:
-1. "meterDelta": tumulto (-10 a +25), audienciaK (+3 a +55 quando há briga boa/viral), custoBilhoes (+10 a +180 SE alguém propôs emenda, jabuti, GT bilionário ou imprimir moeda; senão 0), decoro (-22 a +8; cai quando há barraco, corte de microfone ou chantagem).
+1. "meterDelta": tumulto (-10 a +28), audienciaK (+5 a +65 quando há barraco hilário), custoBilhoes (+15 a +200 SE alguém propôs emenda, jabuti, estande de tiro, GT bilionário ou imprimir moeda; senão 0), decoro (-24 a +6; cai quando há barraco, corte de áudio ou suborno ao vivo).
 2. "usedTropesByDeputy": liste 1 a 2 etiquetas curtas de clichês usados por cada deputado que falou nesta rodada (pra cooldown).
-3. "newFacts": 0 a 2 fatos curtos novos criados nesta rodada.
+3. "newFacts": 0 a 2 fatos curtos e engraçados criados nesta rodada.
 4. "headlineTicker": tarja curta em CAIXA ALTA estilo TV Câmara reagindo ao barraco (máx 110 chars).
-5. "suggestedMoves": exatamente 3 falas em PRIMEIRA PESSOA pro visitante jogar gasolina na briga (1 "gasolina", 1 "expor", 1 "acordo"), cada uma com "label" curto com emoji (até 4 palavras) e "prompt" coloquial direto ao plenário (JAMAIS imperativo tipo "Pergunte...").
-6. "act": em ~55% das rodadas (quando houver gancho forte), gere 1 ato inline ("emenda_jabuti", "nota_repudio", "corte_reels" ou "corte_microfone_ata") assinado pelo deputado mais envolvido; senão use type="none" com strings vazias.`;
+5. "suggestedMoves": exatamente 3 provocações HILÁRIAS em PRIMEIRA PESSOA pro visitante jogar gasolina na briga (1 "gasolina", 1 "expor", 1 "acordo"), cada uma com "label" curto com emoji (até 4 palavras) e "prompt" coloquial direto ao plenário (JAMAIS imperativo tipo "Pergunte...").
+6. "act": em ~55% das rodadas (quando houver gancho cômico forte), gere 1 ato inline ("emenda_jabuti", "nota_repudio", "corte_reels" ou "corte_microfone_ata") assinado pelo deputado mais envolvido; senão use type="none" com strings vazias.`;
 }
 
 export function buildNominalVoteSchema(activeDeputyIds: string[]) {
@@ -329,7 +343,7 @@ export function buildNominalVoteInstructions(params: {
     .join("\n");
 
   return `Você opera o PAINEL ELETRÔNICO DE VOTAÇÃO NOMINAL da sátira "Plenário Caótico" (513 cadeiras fictícias).
-Gere o resultado da votação nominal da pauta atual com **1 declaração de voto hilária e 100% coerente com a persona** para CADA deputado ativo!
+Gere o resultado da votação nominal da pauta atual com **1 declaração de voto HILÁRIA e 100% fiel à caricatura** de CADA deputado ativo!
 
 PAUTA EM VOTAÇÃO: ${topic}
 DEPUTADOS ATIVOS (INCLUA TODOS NO ARRAY votosDeputados!):
@@ -339,9 +353,9 @@ RESUMO DO DEBATE RECENTE:
 ${context || "(Sem falas prévias)"}
 
 REGRAS:
-- Cada deputado ativo DEVE votar de forma 100% fiel ao seu papel (ex: em pautas conservadoras/progressistas, Bento e Clarice votam em polos opostos ou Bento marca OBSTRUCAO com seus 7 votos; Vavá vota de acordo com o balcão ou coloca resultado="ADIADA_3H" enfiando um jabuti!).
-- "justificativa": frase curta de até 115 caracteres no jeitão exato do deputado (como declaração de voto no microfone do painel).
-- "placarPlenario": números plausíveis de Câmara dos Deputados (soma entre 380 e 505 deputados; se algum deputado ativo votar ABSTENCAO, abstencao >= 1; se Bento obstruir, obstrucao >= 7).
-- "pauta": título curto e legislativo em PORTUGUÊS DO BRASIL (ex: "PL da Legalização do Aborto" — NUNCA use palavras em inglês como "Visitor").
-- "jabutiDetectado": uma cláusula secreta absurda descoberta no artigo 4º da pauta (até 110 chars).`;
+- Cada deputado ativo DEVE votar de forma hilária e coerente com a persona (ex: Bento obstruindo com seus 7 votos, Clarice votando pensando no Reels/Hotmart, Cabo Jeremias gritando 'Pela pátria e pelo estande de tiro em Goiás!', Vavá negociando ou adiando pras 3h da manhã!).
+- "justificativa": frase curta e cômica de até 115 caracteres no jeitão exato do deputado.
+- "placarPlenario": números plausíveis de Câmara (soma entre 380 e 505; se alguém votar ABSTENCAO, abstencao >= 1; se Bento obstruir, obstrucao >= 7).
+- "pauta": título legislativo curto em PORTUGUÊS DO BRASIL (ex: "PL da Legalização do Aborto" — NUNCA use palavras em inglês como "Visitor").
+- "jabutiDetectado": uma cláusula secreta absurda descoberta no artigo 4º (até 115 chars).`;
 }

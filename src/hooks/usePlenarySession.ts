@@ -23,12 +23,13 @@ import {
 } from "../shared/topics";
 import { plenarySfx } from "../audio/plenarySfx";
 
-const STORAGE_KEY = "plenariocaotico_v1_state";
+const STORAGE_KEY = "plenariocaotico_v2_state";
 
 interface PersistedBench {
   visitorRoleId: VisitorRoleId;
   activeDeputyIds: string[];
   customGuests: CustomGuestDeputyInput[];
+  madrugadaMode?: boolean;
 }
 
 function loadPersistedBench(): PersistedBench {
@@ -39,6 +40,7 @@ function loadPersistedBench(): PersistedBench {
         visitorRoleId: "cidadao",
         activeDeputyIds: CORE_DEPUTY_REGISTRY.map((d) => d.id),
         customGuests: [],
+        madrugadaMode: false,
       };
     }
     const parsed = JSON.parse(raw) as Partial<PersistedBench>;
@@ -52,12 +54,14 @@ function loadPersistedBench(): PersistedBench {
           ? parsed.activeDeputyIds
           : CORE_DEPUTY_REGISTRY.map((d) => d.id),
       customGuests: Array.isArray(parsed.customGuests) ? parsed.customGuests : [],
+      madrugadaMode: Boolean(parsed.madrugadaMode),
     };
   } catch {
     return {
       visitorRoleId: "cidadao",
       activeDeputyIds: CORE_DEPUTY_REGISTRY.map((d) => d.id),
       customGuests: [],
+      madrugadaMode: false,
     };
   }
 }
@@ -100,7 +104,8 @@ export function usePlenarySession() {
     createInitialPlenaryLedger(
       initialBench.visitorRoleId,
       initialBench.activeDeputyIds,
-      initialBench.customGuests
+      initialBench.customGuests,
+      Boolean(initialBench.madrugadaMode)
     )
   );
 
@@ -151,12 +156,18 @@ export function usePlenarySession() {
         visitorRoleId: ledger.visitorRoleId,
         activeDeputyIds: ledger.activeDeputyIds,
         customGuests: ledger.customGuests,
+        madrugadaMode: ledger.madrugadaMode,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // ignore private storage quota
     }
-  }, [ledger.visitorRoleId, ledger.activeDeputyIds, ledger.customGuests]);
+  }, [
+    ledger.visitorRoleId,
+    ledger.activeDeputyIds,
+    ledger.customGuests,
+    ledger.madrugadaMode,
+  ]);
 
   const stopActiveAudio = useCallback(() => {
     if (activeAudioRef.current) {
@@ -321,6 +332,8 @@ export function usePlenarySession() {
 
         if (plan.openingSfx === "gavel") plenarySfx.playGavel();
         else if (plan.openingSfx === "bell") plenarySfx.playVotingBell();
+        else if (plan.openingSfx === "whistle") plenarySfx.playWhistle();
+        else if (plan.openingSfx === "crowd") plenarySfx.playCrowdReact();
         else if (plan.openingSfx === "murmur") plenarySfx.playMurmur();
 
         // Clear focused target once honored
@@ -370,6 +383,8 @@ export function usePlenarySession() {
 
           if (beat.moveType === "pela_ordem") plenarySfx.playGavel();
           else if (beat.moveType === "corte_microfone") plenarySfx.playMicCut();
+          else if (speaker.id === "jeremias" && beat.stageEvent) plenarySfx.playWhistle();
+          else if (beat.stageEvent) plenarySfx.playCrowdReact();
           else if (i > 0) plenarySfx.playTurnTick();
 
           const turnId = `dep-${speaker.id}-${Date.now().toString(36)}-${i}`;
@@ -382,6 +397,7 @@ export function usePlenarySession() {
             moveType: beat.moveType,
             targetId: beat.targetId,
             mood: speaker.avatars.speakingMood,
+            stageEvent: beat.stageEvent || undefined,
             content: "",
             createdAt: Date.now(),
             streaming: true,
@@ -694,12 +710,27 @@ export function usePlenarySession() {
     });
   }, [stopActiveAudio]);
 
+  const toggleMadrugadaMode = useCallback(() => {
+    setLedger((prev) => {
+      const next = !prev.madrugadaMode;
+      if (next) plenarySfx.playGavel();
+      return {
+        ...prev,
+        madrugadaMode: next,
+        tickerText: next
+          ? "🌙 MODO MADRUGADA DAS 3H ATIVADO: SEM FILTRO, SEM DORMIR E COM JABUTI LIBERADO NO PLENÁRIO!"
+          : "📺 MODO TV CÂMARA 22H RESTAURADO: CAOS ORGANIZADO NO QUARTETO DO ANEXO IV",
+      };
+    });
+  }, []);
+
   const resetSession = useCallback(() => {
     interruptRound();
     const fresh = createInitialPlenaryLedger(
       ledgerRef.current.visitorRoleId,
       ledgerRef.current.activeDeputyIds,
-      ledgerRef.current.customGuests
+      ledgerRef.current.customGuests,
+      ledgerRef.current.madrugadaMode
     );
     setLedger(fresh);
     setMoodByDeputy({});
@@ -760,6 +791,7 @@ export function usePlenarySession() {
     setVisitorRole,
     toggleSfxMute,
     toggleAudioRadio,
+    toggleMadrugadaMode,
     resetSession,
     reopenSuspendedSession,
     findActById,

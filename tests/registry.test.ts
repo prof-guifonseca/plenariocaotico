@@ -14,31 +14,34 @@ import {
 } from "../src/shared/orchestratorSchema";
 import { createInitialPlenaryLedger } from "../src/shared/plenaryState";
 
-describe("Pluggable Deputy Registry & Persona Lapidação", () => {
-  it("loads Vavá, Bento and Clarice with mutual cross-rivalries and costumes/aborto stances", () => {
+describe("Pluggable Deputy Registry & Quarteto Caótico", () => {
+  it("loads Vavá, Bento, Clarice and Cabo Jeremias with 4-way cross-rivalries and comedy angle decks", () => {
     expect(CORE_DEPUTY_REGISTRY.map((d) => d.id)).toEqual([
       "vava",
       "bento",
       "clarice",
+      "jeremias",
     ]);
 
-    const [vava, bento, clarice] = CORE_DEPUTY_REGISTRY;
+    const [vava, bento, clarice, jeremias] = CORE_DEPUTY_REGISTRY;
     expect(vava.knownRivalries.bento).toContain("7 votos");
     expect(vava.knownRivalries.clarice).toContain("Hotmart");
+    expect(vava.knownRivalries.jeremias).toContain("estande de tiro");
     expect(bento.knownRivalries.clarice).toContain("3 babás");
-    expect(bento.knownRivalries.vava).toContain("rodeio");
+    expect(bento.knownRivalries.jeremias).toContain("Shopee");
     expect(clarice.knownRivalries.bento).toContain("matcha");
-    expect(clarice.knownRivalries.vava).toContain("Centrão");
+    expect(clarice.knownRivalries.jeremias).toContain("megafone");
+    expect(jeremias.knownRivalries.bento).toContain("URSAL");
+    expect(jeremias.knownRivalries.clarice).toContain("ALIANÇA TÓXICA");
 
-    expect(vava.plenaryStances.costumes_aborto).toContain("jabuti");
-    expect(bento.plenaryStances.costumes_aborto).toContain("autoridade absoluta");
-    expect(clarice.plenaryStances.costumes_aborto).toContain("Escola de Frankfurt");
+    for (const dep of CORE_DEPUTY_REGISTRY) {
+      expect(dep.comedyAngles?.length ?? 0).toBeGreaterThanOrEqual(6);
+    }
 
-    // Vavá stays 100% analog (no sci-fi mentions)
     expect(vava.coreMind).not.toMatch(/quântico|órbita|chip cerebral/i);
   });
 
-  it("plugs a 4th custom deputy dynamically into peer dossiers and JSON schemas without touching core code", () => {
+  it("plugs a 5th custom deputy dynamically into peer dossiers and JSON schemas without touching core code", () => {
     const guestInput = {
       id: "guest_farialima",
       name: "Dep. Enzo Faria Lima",
@@ -53,28 +56,27 @@ describe("Pluggable Deputy Registry & Persona Lapidação", () => {
     expect(guest.isGuest).toBe(true);
 
     const active = resolveActiveDeputies(
-      ["vava", "bento", "clarice", "guest_farialima"],
+      ["vava", "bento", "clarice", "jeremias", "guest_farialima"],
       [guestInput]
     );
-    expect(active).toHaveLength(4);
+    expect(active).toHaveLength(5);
 
-    // Existing deputies automatically learn about the 4th deputy's Achilles heel!
     const vavaDossier = buildPeerDossier(active[0], active);
     expect(vavaDossier).toContain("Dep. Enzo");
     expect(vavaDossier).toContain("fundo eleitoral público");
 
-    // And the 4th deputy automatically learns about Vavá, Bento and Clarice!
-    const guestDossier = buildPeerDossier(active[3], active);
+    const guestDossier = buildPeerDossier(active[4], active);
     expect(guestDossier).toContain("Dr. Vavá");
     expect(guestDossier).toContain("Prof. Bento");
     expect(guestDossier).toContain("Dep. Clarice");
+    expect(guestDossier).toContain("Cabo Jeremias");
 
-    // Dynamic schemas include the 4th deputy ID cleanly
     const ids = active.map((d) => d.id);
     const orchSchema = buildOrchestrateSchema(ids);
     expect(orchSchema.properties.beats.items.properties.speakerId.enum).toContain(
       "guest_farialima"
     );
+    expect(orchSchema.properties.beats.items.required).toContain("stageEvent");
     const dirSchema = buildDirectorSchema(ids);
     expect(dirSchema.properties.act.properties.authorId.enum).toContain(
       "guest_farialima"
@@ -85,8 +87,8 @@ describe("Pluggable Deputy Registry & Persona Lapidação", () => {
     ).toContain("guest_farialima");
   });
 
-  it("infers moods accurately from satirical plenary speeches", () => {
-    const [vava, bento, clarice] = CORE_DEPUTY_REGISTRY;
+  it("infers moods accurately across all 4 deputies including Cabo Jeremias", () => {
+    const [vava, bento, clarice, jeremias] = CORE_DEPUTY_REGISTRY;
     expect(
       inferDeputyMood(vava, "Corta o áudio dele, taquigrafia! Pela ordem!")
     ).toBe("crise");
@@ -94,10 +96,16 @@ describe("Pluggable Deputy Registry & Persona Lapidação", () => {
       inferDeputyMood(vava, "Vamos fazer uma composição e enfiar um jabuti.")
     ).toBe("acordo");
     expect(
-      inferDeputyMood(bento, "O matcha de 48 reais na executiva pra Paris é descanso laboral.")
+      inferDeputyMood(
+        bento,
+        "O matcha de 48 reais na executiva pra Paris é descanso laboral."
+      )
     ).toBe("matcha");
     expect(
-      inferDeputyMood(bento, "Nós, o povo soviético, vamos estatizar na canetada!")
+      inferDeputyMood(
+        bento,
+        "Nós, o povo soviético, vamos estatizar na canetada!"
+      )
     ).toBe("live");
     expect(
       inferDeputyMood(clarice, "Enzo, corta esse trecho pro Reels agora!")
@@ -105,22 +113,35 @@ describe("Pluggable Deputy Registry & Persona Lapidação", () => {
     expect(
       inferDeputyMood(clarice, "Cupom FAMILIA10 na Hotmart, 12x de R$ 197!")
     ).toBe("livro");
+    expect(
+      inferDeputyMood(jeremias, "GLÓRIA! Isso é complô da URSAL com chip no PIX!")
+    ).toBe("profecia");
+    expect(
+      inferDeputyMood(jeremias, "Caneca camuflada na Shopee com cupom CAVEIRA10!")
+    ).toBe("live");
+    expect(
+      inferDeputyMood(jeremias, "Paga 30 flexões na rampa no Padrão Caveira!")
+    ).toBe("crise");
   });
 
-  it("injects dual cooldown (per-deputy + room-wide) and transcript into speaker instructions", () => {
-    const [vava, bento, clarice] = CORE_DEPUTY_REGISTRY;
-    const ledger = createInitialPlenaryLedger("jornalista");
+  it("injects dual cooldown, madrugadaMode boost, cross-talk hook and comedy angle into speaker instructions", () => {
+    const ledger = createInitialPlenaryLedger(
+      "jornalista",
+      ["vava", "bento", "clarice", "jeremias"],
+      [],
+      true
+    );
     ledger.cooldownByDeputy.bento = ["matcha de 48 reais"];
     ledger.roomCooldown = ["Escola de Frankfurt"];
 
     const prompt = buildPlenarySpeakerInstructions({
-      speaker: bento,
-      activeDeputies: [vava, bento, clarice],
+      speaker: CORE_DEPUTY_REGISTRY[1],
+      activeDeputies: CORE_DEPUTY_REGISTRY,
       ledger,
       moveType: "aparte",
       targetId: "clarice",
-      dramaticCue: "Rebata a fala anterior da Clarice sobre família.",
-      maxChars: 170,
+      dramaticCue: "Rebata a fala anterior da Clarice.",
+      maxChars: 190,
       recentTurns: [
         {
           id: "t1",
@@ -134,8 +155,8 @@ describe("Pluggable Deputy Registry & Persona Lapidação", () => {
 
     expect(prompt).toContain("matcha de 48 reais");
     expect(prompt).toContain("Escola de Frankfurt");
-    expect(prompt).toContain("Isso é cartilha de Davos");
-    expect(prompt).toContain("Jornalista da TV Câmara");
-    expect(prompt).toContain("entre 95 e 170 caracteres");
+    expect(prompt).toContain("MODO MADRUGADA DAS 3H ATIVO");
+    expect(prompt).toContain("GANCHO OBRIGATÓRIO DE FOGO CRUZADO");
+    expect(prompt).toContain("ÂNGULO CÔMICO PRIORITÁRIO");
   });
 });

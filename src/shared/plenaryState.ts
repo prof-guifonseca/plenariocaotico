@@ -13,26 +13,27 @@ export type VoteChoice = "SIM" | "NAO" | "OBSTRUCAO" | "ABSTENCAO";
 
 export interface PlenaryTurn {
   id: string;
-  speakerId: string; // "user" | deputy id
+  speakerId: string; // "user" | "mesa" | deputy id
   speakerName: string;
   party?: string;
   moveType?: PlenaryMoveType;
   targetId?: string;
   mood?: string;
+  /** Optional broadcast stenographer stage-direction banner shown right before this speech */
+  stageEvent?: string;
   content: string;
   createdAt: number;
   streaming?: boolean;
   interrupted?: boolean;
-  /** Inline clickable card attached directly after a turn (never modal-hijacked) */
   actId?: string;
   voteId?: string;
 }
 
 export interface PlenaryMeters {
-  tumulto: number; // 0..100
-  audienciaK: number; // 1..999 (in thousands)
-  custoBilhoes: number; // 0..9999 (R$ B)
-  decoro: number; // 0..100 (0 = sessão suspensa)
+  tumulto: number;
+  audienciaK: number;
+  custoBilhoes: number;
+  decoro: number;
 }
 
 export interface SuggestedIntervention {
@@ -91,6 +92,7 @@ export interface PlenaryLedger {
   currentTopic: string;
   roundCount: number;
   act: 1 | 2 | 3;
+  madrugadaMode: boolean;
   meters: PlenaryMeters;
   activeDeputyIds: string[];
   customGuests: CustomGuestDeputyInput[];
@@ -110,13 +112,14 @@ export interface OrchestratorBeat {
   moveType: PlenaryMoveType;
   targetId: string;
   dramaticCue: string;
+  stageEvent: string;
   maxChars: number;
   muteTargetAfter?: string;
 }
 
 export interface OrchestratorPlan {
   topicSummary: string;
-  openingSfx: "none" | "gavel" | "bell" | "murmur";
+  openingSfx: "none" | "gavel" | "bell" | "murmur" | "whistle" | "crowd";
   beats: OrchestratorBeat[];
 }
 
@@ -154,20 +157,22 @@ export function computePlenaryAct(roundCount: number): 1 | 2 | 3 {
 
 export function createInitialPlenaryLedger(
   visitorRoleId: VisitorRoleId = "cidadao",
-  activeDeputyIds: string[] = ["vava", "bento", "clarice"],
-  customGuests: CustomGuestDeputyInput[] = []
+  activeDeputyIds: string[] = ["vava", "bento", "clarice", "jeremias"],
+  customGuests: CustomGuestDeputyInput[] = [],
+  madrugadaMode = false
 ): PlenaryLedger {
   return {
     sessionId: `SES-${Date.now().toString(36).toUpperCase()}`,
     visitorRoleId,
-    currentTopic: "Pauta Aberta — Sessão Extraordinária do Anexo IV",
+    currentTopic: "Pauta Aberta — Sessão Extraordinária do Quarteto Caótico",
     roundCount: 0,
     act: 1,
+    madrugadaMode,
     meters: {
-      tumulto: 28,
-      audienciaK: 14,
+      tumulto: madrugadaMode ? 52 : 30,
+      audienciaK: 18,
       custoBilhoes: 0,
-      decoro: 86,
+      decoro: madrugadaMode ? 68 : 86,
     },
     activeDeputyIds: [...activeDeputyIds],
     customGuests: [...customGuests],
@@ -181,24 +186,24 @@ export function createInitialPlenaryLedger(
       {
         label: "⚖️ Jogar Aborto",
         prompt:
-          "Senhores deputados, qual é a posição real de vocês sobre a legalização do aborto no Brasil?",
+          "Senhores deputados, qual é a posição real de vocês sobre a legalização do aborto no Brasil? Quero ouvir o quarteto sem fugir!",
         tone: "gasolina",
       },
       {
-        label: "⏰ Cobrar Fim da 6×1",
+        label: "🧀 Taxa no Churrasco",
         prompt:
-          "O trabalhador quer saber: vocês aprovam o fim da escala 6×1 hoje ou vão enrolar na relatoria?",
+          "Vazou que vão taxar o pão de queijo e a cerveja do churrasco pra reformar o plenário! Quem assinou esse absurdo?!",
         tone: "expor",
       },
       {
-        label: "🌙 Perguntar do Jabuti",
+        label: "🌙 Fatura de Todos",
         prompt:
-          "Dr. Vavá, que história é essa de emenda secreta de R$ 40 milhões na pauta das 3h da manhã?",
+          "Vazou tudo: R$ 92 mil de gasolina na Hilux, executiva pra Paris, 3 babás em SC e rodeio de R$ 4 milhões! Se expliquem agora!",
         tone: "acordo",
       },
     ],
     tickerText:
-      "AO VIVO · PLENÁRIO CAÓTICO ABERTO: VAVÁ COM O MARTELO, BENTO EM OBSTRUÇÃO E CLARICE NO RING LIGHT",
+      "AO VIVO · QUARTETO CAÓTICO EM PLENÁRIO: VAVÁ NO MARTELO, BENTO EM OBSTRUÇÃO, CLARICE NO RING LIGHT E CABO JEREMIAS NO MEGAFONE",
     suspended: false,
   };
 }
@@ -210,22 +215,22 @@ export function applyDirectorPatchToLedger(
 ): { ledger: PlenaryLedger; createdAct: PlenaryAct | null } {
   const nextRound = ledger.roundCount + 1;
   const tumulto = clamp(
-    ledger.meters.tumulto + clamp(patch.meterDelta.tumulto, -20, 30),
+    ledger.meters.tumulto + clamp(patch.meterDelta.tumulto, -20, 32),
     0,
     100
   );
   const audienciaK = clamp(
-    ledger.meters.audienciaK + clamp(patch.meterDelta.audienciaK, -10, 65),
+    ledger.meters.audienciaK + clamp(patch.meterDelta.audienciaK, -10, 75),
     4,
     999
   );
   const custoBilhoes = clamp(
-    ledger.meters.custoBilhoes + clamp(patch.meterDelta.custoBilhoes, 0, 220),
+    ledger.meters.custoBilhoes + clamp(patch.meterDelta.custoBilhoes, 0, 250),
     0,
     9999
   );
   const decoro = clamp(
-    ledger.meters.decoro + clamp(patch.meterDelta.decoro, -28, 16),
+    ledger.meters.decoro + clamp(patch.meterDelta.decoro, -30, 16),
     0,
     100
   );
@@ -262,7 +267,6 @@ export function applyDirectorPatchToLedger(
   const nextActs = [...ledger.acts];
   if (patch.act.type !== "none" && patch.act.titulo.trim()) {
     const lastAct = ledger.acts[0];
-    // Prevent emitting identical act type two consecutive rounds
     if (!lastAct || lastAct.type !== patch.act.type || nextRound >= 3) {
       createdAct = {
         id: `ACT-${Date.now().toString(36).toUpperCase()}-${nextActs.length + 1}`,
@@ -316,17 +320,25 @@ export function sanitizeOrchestratorPlan(
   const fallbackPool = available.length > 0 ? available : activeDeputyIds;
 
   const fallbackPlan: OrchestratorPlan = {
-    topicSummary: "Debate quente em plenário",
+    topicSummary: "Debate explosivo em plenário",
     openingSfx: "gavel",
-    beats: fallbackPool.slice(0, 3).map((id, idx) => ({
+    beats: fallbackPool.slice(0, 4).map((id, idx) => ({
       speakerId: id,
-      moveType: idx === 0 ? "discurso" : idx === 1 ? "aparte" : "pela_ordem",
+      moveType:
+        idx === 0
+          ? "discurso"
+          : idx === 1
+          ? "aparte"
+          : idx === 2
+          ? "provocacao"
+          : "pela_ordem",
       targetId: idx === 0 ? "user" : fallbackPool[idx - 1] ?? "plenario",
       dramaticCue:
         idx === 0
-          ? "Abra forte respondendo à pauta no seu estilo caricato."
-          : "Rebata diretamente o que o colega anterior acabou de falar.",
-      maxChars: idx === 0 ? 210 : 175,
+          ? "Abra forte com exagero cômico e provoque os colegas."
+          : "Pegue um gancho direto da fala anterior e devolva uma patada hilária.",
+      stageEvent: "",
+      maxChars: idx === 0 ? 215 : 185,
       muteTargetAfter: "",
     })),
   };
@@ -350,7 +362,6 @@ export function sanitizeOrchestratorPlan(
     const b = item as Record<string, unknown>;
     const speakerId = typeof b.speakerId === "string" ? b.speakerId : "";
     if (!validSet.has(speakerId) || mutedSet.has(speakerId)) continue;
-    // Prevent same deputy speaking twice consecutively
     if (beats.length > 0 && beats[beats.length - 1].speakerId === speakerId) {
       continue;
     }
@@ -368,12 +379,16 @@ export function sanitizeOrchestratorPlan(
         : "plenario";
     const dramaticCue =
       typeof b.dramaticCue === "string" && b.dramaticCue.trim()
-        ? b.dramaticCue.trim().slice(0, 180)
-        : "Reaja no personagem ao que acabou de acontecer no plenário.";
+        ? b.dramaticCue.trim().slice(0, 190)
+        : "Reaja com exagero cômico ao colega anterior.";
+    const stageEvent =
+      typeof b.stageEvent === "string" && b.stageEvent.trim()
+        ? b.stageEvent.trim().slice(0, 115)
+        : "";
     const maxChars = clamp(
-      typeof b.maxChars === "number" ? b.maxChars : 185,
-      115,
-      240
+      typeof b.maxChars === "number" ? b.maxChars : 195,
+      125,
+      245
     );
     const muteTargetAfter =
       typeof b.muteTargetAfter === "string" &&
@@ -388,6 +403,7 @@ export function sanitizeOrchestratorPlan(
       moveType,
       targetId,
       dramaticCue,
+      stageEvent,
       maxChars,
       muteTargetAfter,
     });
@@ -398,14 +414,16 @@ export function sanitizeOrchestratorPlan(
   const openingSfx =
     obj.openingSfx === "gavel" ||
     obj.openingSfx === "bell" ||
-    obj.openingSfx === "murmur"
+    obj.openingSfx === "murmur" ||
+    obj.openingSfx === "whistle" ||
+    obj.openingSfx === "crowd"
       ? obj.openingSfx
       : "none";
 
   return {
     topicSummary:
       typeof obj.topicSummary === "string" && obj.topicSummary.trim()
-        ? obj.topicSummary.trim().slice(0, 96)
+        ? obj.topicSummary.trim().replace(/\bVisitor\b/gi, "Visitante").slice(0, 96)
         : fallbackPlan.topicSummary,
     openingSfx,
     beats,

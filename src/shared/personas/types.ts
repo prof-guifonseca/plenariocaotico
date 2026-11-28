@@ -64,6 +64,8 @@ export interface DeputyPersona {
   plenaryStances: Record<string, string>;
   signatureMoves: string[];
   tropeSeeds: string[];
+  /** Rotating pool of distinct comedic angles so this deputy never recycles the same punchline */
+  comedyAngles?: string[];
   /** Reaction chips shown when this deputy is listening to another speaker */
   listeningReactions: {
     provoked: string;

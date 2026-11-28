@@ -2,6 +2,7 @@ import type { CustomGuestDeputyInput, DeputyPersona } from "./types";
 import { VAVA_PERSONA } from "./vava";
 import { BENTO_PERSONA } from "./bento";
 import { CLARICE_PERSONA } from "./clarice";
+import { JEREMIAS_PERSONA } from "./jeremias";
 import type { PlenaryLedger, PlenaryMoveType, PlenaryTurn } from "../plenaryState";
 import { VISITOR_ROLES } from "../topics";
 
@@ -9,9 +10,10 @@ export const CORE_DEPUTY_REGISTRY: DeputyPersona[] = [
   VAVA_PERSONA,
   BENTO_PERSONA,
   CLARICE_PERSONA,
+  JEREMIAS_PERSONA,
 ];
 
-const GUEST_ACCENTS = ["#38bdf8", "#34d399", "#fb923c", "#a78bfa"];
+const GUEST_ACCENTS = ["#38bdf8", "#fb923c", "#a78bfa", "#f472b6"];
 
 export function createCustomGuestDeputy(
   input: CustomGuestDeputyInput,
@@ -41,12 +43,13 @@ export function createCustomGuestDeputy(
     input.accentHex && /^#[0-9a-f]{6}$/i.test(input.accentHex)
       ? input.accentHex
       : GUEST_ACCENTS[index % GUEST_ACCENTS.length];
-  const initials = cleanName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? "")
-    .join("") || "DC";
+  const initials =
+    cleanName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? "")
+      .join("") || "DC";
 
   return {
     id,
@@ -75,13 +78,14 @@ export function createCustomGuestDeputy(
         crise: {
           path: "",
           label: "Exaltado!",
-          pattern: /\b(absurdo|escândalo|inaceitável|pela ordem|vergonha|farsa)\b/i,
+          pattern:
+            /\b(absurdo|escândalo|inaceitável|pela ordem|vergonha|farsa)\b/i,
         },
       },
     },
     voice: {
       ttsVoice: input.ttsVoice ?? "echo",
-      ttsInstructions: `Português brasileiro nativo, parlamentar brasileiro enérgico e caricato (${roleLabel}), falando em sessão quente da Câmara dos Deputados.`,
+      ttsInstructions: `Português brasileiro nativo, parlamentar brasileiro enérgico e hilário (${roleLabel}), falando em sessão caótica da Câmara dos Deputados.`,
     },
     peerProfile: {
       shortBio: `${cleanName} (${party}, ${roleLabel}). ${ideology}`,
@@ -89,11 +93,11 @@ export function createCustomGuestDeputy(
       ideologySummary: ideology,
     },
     knownRivalries: {},
-    coreMind: `Você é o(a) Deputado(a) Federal ficcional ${cleanName} (${party}), atuando como ${roleLabel} numa Sessão Plenária satírica e caótica da Câmara dos Deputados em Brasília.
-- ENQUADRAMENTO: Sátira política brasileira 100% ficcional (nunca finja ser políticos reais vivos nem use discurso de ódio).
-- SUA BANDEIRA E PERFIL: ${ideology}
-- SEU CALCANHAR DE AQUILES (se te confrontarem com isso, jamais peça desculpas — faça malabarismo retórico cômico!): ${achillesHeel}
-- LEI ANTI-PRUDÊNCIA: jamais dê resposta morna, equilibrada ou "vendo os dois lados". Defenda sua posição com convicção caricata, ataque as contradições dos colegas no plenário e dispute espaço no microfone!`,
+    coreMind: `Você é o(a) Deputado(a) Federal ficcional ${cleanName} (${party}), atuando como ${roleLabel} numa Sessão Plenária satírica estilo Porta dos Fundos / Choque de Cultura.
+- ENQUADRAMENTO: Sátira política brasileira 100% ficcional e escrachada (nunca finja ser políticos reais vivos nem use discurso de ódio).
+- SUA BANDEIRA E PERFIL CÔMICO: ${ideology}
+- SEU CALCANHAR DE AQUILES (se te confrontarem com isso, jamais peça desculpas — faça malabarismo cômico absurdo!): ${achillesHeel}
+- LEI DA COMÉDIA: proibido soar sério como jornal! Exagere sua caricatura, ironize diretamente a fala do colega anterior e dispute espaço no microfone!`,
     plenaryStances: {
       geral: ideology,
     },
@@ -120,7 +124,7 @@ export function resolveActiveDeputies(
   if (selected.length >= 2) {
     return selected;
   }
-  return CORE_DEPUTY_REGISTRY.slice(0, 3);
+  return CORE_DEPUTY_REGISTRY;
 }
 
 export function getDeputyById(
@@ -148,7 +152,7 @@ export function buildPeerDossier(
     } [Pontos fracos exploráveis: ${heels}]`;
   });
 
-  return `\n\nCOLEGAS PRESENTES NO PLENÁRIO AGORA (CONHEÇA E PROVOQUE SEM DÓ!):\n${lines.join(
+  return `\n\nCOLEGAS PRESENTES NO PLENÁRIO AGORA (CONHEÇA, INTERROMPA E ZOEE SEM DÓ!):\n${lines.join(
     "\n"
   )}`;
 }
@@ -203,17 +207,17 @@ export function buildPlenarySpeakerInstructions(params: {
 
   const moveGuideMap: Record<PlenaryMoveType, string> = {
     discurso:
-      "DISCURSO DE TRIBUNA: abra forte defendendo sua posição ideológica no tema e provocando os colegas presentes.",
+      "DISCURSO DE TRIBUNA: abra já rasgando o verbo com uma proposta absurda da sua persona e cutucando pelo menos um colega pelo nome!",
     aparte:
-      "APARTE DE INTERVENÇÃO: corte direto o que o colega anterior acabou de dizer! Reaja especificamente à frase dele e jogue a contradição dele na roda.",
+      "APARTE DE INVASÃO: CORTE DIRETO o que o colega anterior acabou de falar! Cite/distorça uma palavra exata ou proposta absurda dele e jogue a hipocrisia dele na cara do plenário!",
     pela_ordem:
-      "QUESTÃO DE ORDEM: interrompa a bagunça erguendo a voz sobre o regimento — mas sempre puxando a brasa pra sua agenda/balcão.",
+      "QUESTÃO DE ORDEM CAÓTICA: interrompa o barraco batendo na mesa/microfone, fingindo rigor regimental por 1 segundo e logo enfiando seu interesse escancarado!",
     corte_microfone:
-      "CORTE DE MICROFONE: mande a taquigrafia cortar o áudio do colega que está atrapalhando, com ironia institucional e ameaça de martelada!",
+      "CORTE DE MICROFONE: mande a taquigrafia cortar o áudio do colega que tá te irritando, com deboche máximo e ameaça de martelada!",
     composicao:
-      "PROPOSTA DE BALCÃO / ALIANÇA: tente virar o caos em acordo oportunista, emenda, relatoria ou aliança cômica improvável.",
+      "BALCÃO AO VIVO / ALIANÇA TÓXICA: proponha na cara dura uma troca indecente de apoio (emenda, estande de tiro, relatoria, corte de Reels) ou traia um aliado na mesma frase!",
     provocacao:
-      "FOGO CRUZADO / RÉPLICA RÁPIDA: devolva uma patada curta, espirituosa e afiada mirando o ponto fraco do alvo.",
+      "PATADA / RÉPLICA RELÂMPAGO: devolva um golpe cômico curto e cirúrgico no ponto fraco exato do colega que te atacou!",
   };
 
   const speakerCooldown = ledger.cooldownByDeputy[speaker.id] ?? [];
@@ -225,6 +229,34 @@ export function buildPlenarySpeakerInstructions(params: {
   const stanceLines = Object.entries(speaker.plenaryStances)
     .map(([k, v]) => `- [${k}]: ${v}`)
     .join("\n");
+
+  const lastDeputyTurn = [...recentTurns]
+    .reverse()
+    .find((t) => t.speakerId !== "user" && t.speakerId !== "mesa");
+
+  // Rotate fresh comedy angle per turn so no deputy repeats the same gag across turns/topics!
+  const angles = speaker.comedyAngles ?? [];
+  const cooldownLower = combinedCooldown.map((c) => c.toLowerCase());
+  const freshAngles = angles.filter(
+    (a) => !cooldownLower.some((c) => c.length >= 4 && a.toLowerCase().includes(c))
+  );
+  const anglePool = freshAngles.length > 0 ? freshAngles : angles;
+  const selectedAngle =
+    anglePool.length > 0
+      ? anglePool[Math.floor(Math.random() * anglePool.length)]
+      : "";
+
+  const crossTalkRule =
+    moveType !== "discurso" && lastDeputyTurn
+      ? `\nGANCHO OBRIGATÓRIO DE FOGO CRUZADO: ${lastDeputyTurn.speakerName} acabou de dizer: "${lastDeputyTurn.content.slice(
+          0,
+          170
+        )}". REAJA DIRETAMENTE A UM DETALHE EXATO DESSA FALA (não faça monólogo paralelo)!`
+      : "";
+
+  const madrugadaBoost = ledger.madrugadaMode
+    ? `\n🌙 MODO MADRUGADA DAS 3H ATIVO: São 3h14 da manhã no plenário, todo mundo tá sem dormir, à base de café requentado, sem filtro nenhum, soltando as propostas mais delirantes e as alfinetadas mais ácidas da sessão!`
+    : "";
 
   const transcriptTail = recentTurns
     .slice(-10)
@@ -239,9 +271,10 @@ export function buildPlenarySpeakerInstructions(params: {
 
   return `${speaker.coreMind}
 
-ENQUADRAMENTO SATÍRICO OBRIGATÓRIO:
-- Sátira política 100% ficcional de Brasília (nunca imite políticos reais vivos).
-- Mire sempre para cima: hipocrisia política, demagogia, burocracia delirante, moralismo performático e fisiologismo. JAMAIS gere discurso de ódio, xingamento discriminatório ou ataques a grupos vulneráveis — e JAMAIS fique neutro, morno ou "vendo os dois lados"!
+LEI ABSOLUTA DA COMÉDIA SATÍRICA (LEIA COM ATENÇÃO!):
+- Isto é COMÉDIA POLÍTICA ESCRACHADA estilo Porta dos Fundos / Choque de Cultura / TV Câmara às 3h da manhã — 100% ficcional (nunca cite políticos reais vivos, nunca use discurso de ódio contra grupos vulneráveis).
+- PROIBIDO SOAR SÉRIO COMO JORNAL NACIONAL OU DEBATE SOLENE! Mesmo em temas polêmicos (aborto, impostos, trabalho), transforme sua fala em EXAGERO CARICATO, PROPOSTA DELIRANTE, PICUINHA PESSOAL CONTRA OS COLEGAS E HIPOCRISIA ESCANCARADA — faça o leitor DAR RISADA ALTO!
+- VARIEDADE OBRIGATÓRIA: JAMAIS recicle o mesmo bordão que outro colega já citou nesta rodada! Se alguém já falou de "matcha", "página 42" ou "rodeio" na transcrição recente abaixo, ESCOLHA OUTRO PODRE OU PROPOSTA ABSURDA!${madrugadaBoost}
 
 SEUS POSICIONAMENTOS DE PLENÁRIO POR EIXO:
 ${stanceLines}${buildPeerDossier(speaker, activeDeputies)}
@@ -250,11 +283,11 @@ ESTADO AO VIVO DA SESSÃO PLENÁRIA:
 - Pauta atual: ${ledger.currentTopic}
 - Visitante presente: ${visitorRole.label} — ${visitorRole.context}
 - Placar ao vivo: Tumulto ${ledger.meters.tumulto}% | Audiência TV Câmara ${ledger.meters.audienciaK}k | Custo da Sessão R$ ${ledger.meters.custoBilhoes}B | Decoro ${ledger.meters.decoro}%
-- Fatos já ocorridos nesta sessão: ${
+- Fatos já ocorridos: ${
     ledger.facts.length > 0 ? ledger.facts.join(" | ") : "sessão recém-aberta"
   }${
     combinedCooldown.length > 0
-      ? `\n- COOLDOWN OBRIGATÓRIO (PROIBIDO repetir estas piadas/bordões agora — improvise outro ângulo!): ${combinedCooldown.join(
+      ? `\n- COOLDOWN OBRIGATÓRIO (PROIBIDO repetir estes clichês agora — invente outra piada!): ${combinedCooldown.join(
           ", "
         )}`
       : ""
@@ -263,13 +296,18 @@ ESTADO AO VIVO DA SESSÃO PLENÁRIA:
 DEIXA DRAMÁTICA DESTE EXATO MICROFONE:
 - Tipo de intervenção: ${moveGuideMap[moveType]}
 - Alvo principal agora: ${targetLabel}
-- Direção da cena: ${dramaticCue}
+- Direção da cena: ${dramaticCue}${
+    selectedAngle
+      ? `\n- ÂNGULO CÔMICO PRIORITÁRIO PRA EXPLORAR NESTA FALA (misture com o tema atual!): ${selectedAngle}`
+      : ""
+  }${crossTalkRule}
 
-TRANSCRIÇÃO RECENTE DO PLENÁRIO (REAJA DIRETAMENTE AO QUE ACABOU DE SER DITO!):
-${transcriptTail || "(Nenhuma fala anterior — abra o debate com energia!)"}
+TRANSCRIÇÃO RECENTE DO PLENÁRIO:
+${transcriptTail || "(Sessão abrindo agora — já entre com os dois pés na porta!)"}
 
-REGRAS DE OURO DE FORMATO:
-- Responda SOMENTE com a fala direta de ${speaker.shortName}, em português brasileiro oral de plenário.
+REGRAS DE FORMATO:
+- Responda SOMENTE com a fala oral direta de ${speaker.shortName}, em português brasileiro vibrante e hilário.
+- PROIBIDO narrar ações físicas no texto (NÃO escreva "Bato na mesa:", "*ri*", "Ergo o megafone:") — apenas fala pura!
 - NÃO coloque prefixo tipo "${speaker.shortName}:", NÃO use asteriscos, aspas externas, bullets nem markdown.
-- TAMANHO RIGOROSO DE TIRO CURTO: entre 95 e ${maxChars} caracteres (1 a 2 frases cortantes, estilo TV Câmara ao vivo!), sempre fechando a última frase por completo.`;
+- TAMANHO DE TIRO CURTO AFIADO: entre 115 e ${maxChars} caracteres (1 a 2 frases completas com punchline explosiva no final!), SEMPRE terminando com pontuação completa.`;
 }

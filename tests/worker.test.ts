@@ -33,6 +33,7 @@ describe("Plenário Caótico Cloudflare Worker API", () => {
       "vava",
       "bento",
       "clarice",
+      "jeremias",
     ]);
   });
 
@@ -49,6 +50,7 @@ describe("Plenário Caótico Cloudflare Worker API", () => {
                 moveType: "discurso",
                 targetId: "plenario",
                 dramaticCue: "Defender autonomia corporal.",
+                stageEvent: "🧾 Bento rasga uma planilha do Excel",
                 maxChars: 200,
                 muteTargetAfter: "",
               },
@@ -57,6 +59,7 @@ describe("Plenário Caótico Cloudflare Worker API", () => {
                 moveType: "aparte",
                 targetId: "bento",
                 dramaticCue: "Rebater Bento pela Escola de Frankfurt.",
+                stageEvent: "",
                 maxChars: 170,
                 muteTargetAfter: "",
               },
@@ -65,6 +68,7 @@ describe("Plenário Caótico Cloudflare Worker API", () => {
                 moveType: "provocacao",
                 targetId: "bento",
                 dramaticCue: "Cobrar quanto custa o GT na planilha.",
+                stageEvent: "",
                 maxChars: 155,
                 muteTargetAfter: "",
               },
@@ -288,6 +292,44 @@ describe("Plenário Caótico Cloudflare Worker API", () => {
     const text = await res.text();
     expect(text).toContain("discurso de DCE");
     expect(text).toContain('"done":true');
+  });
+
+  it("POST /api/plenary/speak preserves inline quoted callbacks without stripping opening quote", async () => {
+    const encoder = new TextEncoder();
+    const ssePayload =
+      'data: {"type":"response.output_text.delta","delta":"“R$ 6 milhões”, Cabo? Isso é festa com dinheiro público!"}\n\n';
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(ssePayload));
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } }
+      )
+    );
+
+    const res = await app.request(
+      "/api/plenary/speak",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          speakerId: "clarice",
+          moveType: "aparte",
+          targetId: "jeremias",
+          dramaticCue: "Ironizar a emenda do Cabo",
+          maxChars: 180,
+        }),
+      },
+      MOCK_ENV
+    );
+
+    expect(res.status).toBe(200);
+    const rawText = await res.text();
+    expect(rawText).toContain("“R$ 6 milhões”, Cabo?");
   });
 
   it("POST /api/plenary/tts validates empty text and streams audio/mpeg", async () => {

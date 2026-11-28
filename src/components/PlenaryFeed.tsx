@@ -168,6 +168,12 @@ export function PlenaryFeed({
 
         return (
           <div key={turn.id} className="turn-group">
+            {turn.stageEvent && (
+              <div className="stage-event-pill" role="note">
+                <span>{turn.stageEvent}</span>
+              </div>
+            )}
+
             <article className="turn-row is-deputy">
               <div
                 className="turn-mini-avatar"

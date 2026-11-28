@@ -20,14 +20,16 @@ export function PlenaryStage({
   focusedDeputyId,
   onToggleFocus,
 }: PlenaryStageProps) {
-  // Put Vavá (Presidência) in the center when exactly 3 deputies including Vavá are active
+  // Arrange Vavá (Presidência) centrally for 3 or 4 active deputies
   const ordered = (() => {
-    if (activeDeputies.length === 3) {
-      const pres = activeDeputies.find((d) => d.seatRole === "presidencia");
-      if (pres) {
-        const others = activeDeputies.filter((d) => d.id !== pres.id);
-        return [others[0], pres, others[1]];
-      }
+    const pres = activeDeputies.find((d) => d.seatRole === "presidencia");
+    if (pres && activeDeputies.length === 3) {
+      const others = activeDeputies.filter((d) => d.id !== pres.id);
+      return [others[0], pres, others[1]];
+    }
+    if (pres && activeDeputies.length === 4) {
+      const others = activeDeputies.filter((d) => d.id !== pres.id);
+      return [others[0], pres, others[1], others[2]];
     }
     return activeDeputies;
   })();
@@ -36,7 +38,9 @@ export function PlenaryStage({
 
   return (
     <section
-      className={`plenary-stage ${ordered.length >= 4 ? "is-crowded" : ""}`}
+      className={`plenary-stage cols-${Math.min(ordered.length, 4)} ${
+        ordered.length >= 5 ? "is-crowded" : ""
+      }`}
       aria-label="Câmeras dos Deputados em Plenário"
     >
       {ordered.map((dep) => {
