@@ -7,6 +7,7 @@ import {
   Flame,
   FolderOpen,
   Hand,
+  Lock,
   Mic,
   MicOff,
   Radio,
@@ -29,9 +30,48 @@ import { HOT_TOPICS, VISITOR_ROLES, type HotTopicPreset } from "./shared/topics"
 import type { NominalVoteRecord, PlenaryAct } from "./shared/plenaryState";
 import { exportSessionCoverPng } from "./utils/plenaryCardExport";
 
+// Module-level image cache survives React StrictMode double-mounts without aborting loads
+const PRELOADED_PORTRAITS = new Map<string, HTMLImageElement>();
+
+function warmPortraitCache(): void {
+  if (typeof window === "undefined") return;
+  for (const dep of CORE_DEPUTY_REGISTRY) {
+    for (const mood of Object.values(dep.avatars.moods)) {
+      if (!mood.path || PRELOADED_PORTRAITS.has(mood.path)) continue;
+      const img = new Image();
+      img.decoding = "async";
+      img.src = mood.path;
+      PRELOADED_PORTRAITS.set(mood.path, img);
+      if (typeof img.decode === "function") {
+        img.decode().catch(() => {});
+      }
+    }
+  }
+}
+
+function pickSupportedRecorderMime(): { mimeType: string; ext: string } {
+  if (
+    typeof MediaRecorder === "undefined" ||
+    typeof MediaRecorder.isTypeSupported !== "function"
+  ) {
+    return { mimeType: "", ext: "webm" };
+  }
+  const candidates = [
+    { mimeType: "audio/webm;codecs=opus", ext: "webm" },
+    { mimeType: "audio/webm", ext: "webm" },
+    { mimeType: "audio/mp4", ext: "mp4" },
+    { mimeType: "audio/ogg;codecs=opus", ext: "ogg" },
+  ];
+  for (const c of candidates) {
+    if (MediaRecorder.isTypeSupported(c.mimeType)) return c;
+  }
+  return { mimeType: "", ext: "webm" };
+}
+
 export function App() {
   const {
     ledger,
+    allKnownDeputies,
     activeDeputies,
     turns,
     moodByDeputy,
@@ -44,6 +84,8 @@ export function App() {
     sfxMuted,
     focusedDeputyId,
     errorBanner,
+    accessRequired,
+    accessCode,
     setFocusedDeputyId,
     setErrorBanner,
     runPlenaryRound,
@@ -58,6 +100,7 @@ export function App() {
     toggleMadrugadaMode,
     resetSession,
     reopenSuspendedSession,
+    submitAccessCode,
     findActById,
     findVoteById,
   } = usePlenarySession();
@@ -74,23 +117,46 @@ export function App() {
   );
   const [isRecordingMic, setIsRecordingMic] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [gateInput, setGateInput] = useState("");
+  const [gateError, setGateError] = useState<string | null>(null);
+  const [gateSubmitting, setGateSubmitting] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  const micBusyRef = useRef(false);
+  const micDiscardRef = useRef(false);
+  const micTimerRef = useRef<number | null>(null);
 
-  // Silently warm browser cache for all 18 deputy mood portraits so swaps are 0ms with zero aborted requests
+  // Warm browser image cache for all 24 deputy mood portraits (4 deputies × 6 moods)
   useEffect(() => {
-    const imgs: HTMLImageElement[] = [];
-    for (const dep of CORE_DEPUTY_REGISTRY) {
-      for (const mood of Object.values(dep.avatars.moods)) {
-        if (!mood.path) continue;
-        const img = new Image();
-        img.src = mood.path;
-        imgs.push(img);
+    warmPortraitCache();
+  }, []);
+
+  const cancelActiveRecording = () => {
+    micDiscardRef.current = true;
+    if (micTimerRef.current !== null) {
+      window.clearTimeout(micTimerRef.current);
+      micTimerRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // ignore
       }
     }
+    mediaRecorderRef.current = null;
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    setIsRecordingMic(false);
+  };
+
+  useEffect(() => {
     return () => {
-      imgs.length = 0;
+      cancelActiveRecording();
     };
   }, []);
 
@@ -98,10 +164,12 @@ export function App() {
     ? activeDeputies.find((d) => d.id === focusedDeputyId)
     : null;
 
-  const visitorRole = VISITOR_ROLES[ledger.visitorRoleId] ?? VISITOR_ROLES.cidadao;
+  const visitorRole =
+    VISITOR_ROLES[ledger.visitorRoleId] ?? VISITOR_ROLES.cidadao;
 
   const handleSend = (e?: React.FormEvent) => {
     e?.preventDefault();
+    if (isVoting) return;
     const text = inputText.trim();
     if (!text) return;
     setInputText("");
@@ -109,31 +177,53 @@ export function App() {
   };
 
   const handlePickTopic = (topic: HotTopicPreset) => {
+    if (isVoting) return;
     void runPlenaryRound({
       userMessage: topic.prompt,
       topicTitle: topic.title,
     });
   };
 
+  const handleReset = () => {
+    cancelActiveRecording();
+    resetSession();
+  };
+
   const handleToggleTribunaMic = async () => {
     if (isRecordingMic) {
+      micDiscardRef.current = false;
+      if (micTimerRef.current !== null) {
+        window.clearTimeout(micTimerRef.current);
+        micTimerRef.current = null;
+      }
       mediaRecorderRef.current?.stop();
       setIsRecordingMic(false);
       return;
     }
 
+    if (micBusyRef.current || isTranscribing || isVoting) return;
+
     if (
       typeof navigator === "undefined" ||
-      !navigator.mediaDevices?.getUserMedia
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
     ) {
       setErrorBanner("Microfone indisponível neste navegador.");
       return;
     }
 
+    micBusyRef.current = true;
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
       audioChunksRef.current = [];
-      const recorder = new MediaRecorder(stream);
+      micDiscardRef.current = false;
+
+      const { mimeType, ext } = pickSupportedRecorderMime();
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (evt) => {
@@ -141,23 +231,44 @@ export function App() {
       };
 
       recorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(audioChunksRef.current, {
-          type: recorder.mimeType || "audio/webm",
-        });
+        if (micTimerRef.current !== null) {
+          window.clearTimeout(micTimerRef.current);
+          micTimerRef.current = null;
+        }
+        stream?.getTracks().forEach((t) => t.stop());
+        if (mediaStreamRef.current === stream) {
+          mediaStreamRef.current = null;
+        }
+        if (mediaRecorderRef.current === recorder) {
+          mediaRecorderRef.current = null;
+        }
+        if (micDiscardRef.current) return;
+
+        const actualType = recorder.mimeType || mimeType || "audio/webm";
+        const fileExt = actualType.includes("mp4")
+          ? "mp4"
+          : actualType.includes("ogg")
+          ? "ogg"
+          : ext;
+        const blob = new Blob(audioChunksRef.current, { type: actualType });
         if (blob.size < 400) return;
 
         setIsTranscribing(true);
         try {
           const form = new FormData();
-          form.append("file", blob, "tribuna.webm");
+          form.append("file", blob, `tribuna.${fileExt}`);
+          const headers: Record<string, string> = {};
+          if (accessCode.trim()) {
+            headers["X-Access-Code"] = accessCode.trim();
+          }
           const res = await fetch("/api/plenary/transcribe", {
             method: "POST",
+            headers,
             body: form,
           });
           if (!res.ok) throw new Error("Falha ao transcrever voz da tribuna.");
           const data = (await res.json()) as { text?: string };
-          if (data.text?.trim()) {
+          if (data.text?.trim() && !isVoting) {
             void runPlenaryRound({ userMessage: data.text.trim() });
           }
         } catch (err) {
@@ -171,8 +282,32 @@ export function App() {
 
       recorder.start();
       setIsRecordingMic(true);
+      // Cap recording at 60s to prevent hitting worker 8MB limit
+      micTimerRef.current = window.setTimeout(() => {
+        if (mediaRecorderRef.current?.state === "recording") {
+          mediaRecorderRef.current.stop();
+          setIsRecordingMic(false);
+        }
+      }, 60_000);
     } catch {
-      setErrorBanner("Permissão de microfone negada.");
+      stream?.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+      setErrorBanner("Permissão de microfone negada ou gravação indisponível.");
+    } finally {
+      micBusyRef.current = false;
+    }
+  };
+
+  const handleAccessSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGateSubmitting(true);
+    setGateError(null);
+    const err = await submitAccessCode(gateInput);
+    setGateSubmitting(false);
+    if (err) {
+      setGateError(err);
+    } else {
+      setGateInput("");
     }
   };
 
@@ -226,6 +361,7 @@ export function App() {
           className="telemetry-mobile-btn"
           onClick={() => setMobileMetricsOpen((v) => !v)}
           aria-expanded={mobileMetricsOpen}
+          aria-label="Alternar placar completo da sessão"
         >
           <span>🔥{ledger.meters.tumulto}%</span>
           <span>⚖️{ledger.meters.decoro}%</span>
@@ -238,6 +374,7 @@ export function App() {
             type="button"
             className={`ctrl-pill ${audioRadioEnabled ? "is-active-radio" : ""}`}
             onClick={toggleAudioRadio}
+            aria-pressed={audioRadioEnabled}
             title="Ligar/desligar vozes faladas dos deputados (TV Câmara TTS)"
           >
             <Radio size={14} />
@@ -250,6 +387,7 @@ export function App() {
             type="button"
             className="icon-btn"
             onClick={toggleSfxMute}
+            aria-pressed={sfxMuted}
             title={sfxMuted ? "Ativar efeitos sonoros" : "Silenciar martelo/SFX"}
             aria-label={sfxMuted ? "Ativar SFX" : "Silenciar SFX"}
           >
@@ -279,7 +417,7 @@ export function App() {
           <button
             type="button"
             className="icon-btn"
-            onClick={resetSession}
+            onClick={handleReset}
             title="Reiniciar sessão"
             aria-label="Reiniciar sessão"
           >
@@ -351,7 +489,7 @@ export function App() {
           )}
 
           {errorBanner && (
-            <div className="error-strip">
+            <div className="error-strip" role="alert">
               <span>{errorBanner}</span>
               <button
                 type="button"
@@ -366,7 +504,7 @@ export function App() {
 
           <PlenaryFeed
             turns={turns}
-            activeDeputies={activeDeputies}
+            allKnownDeputies={allKnownDeputies}
             queuedSpeakerLabel={queuedSpeakerLabel}
             findActById={findActById}
             findVoteById={findVoteById}
@@ -390,6 +528,7 @@ export function App() {
               className={`tactical-chip is-madrugada-btn ${
                 ledger.madrugadaMode ? "is-on" : ""
               }`}
+              aria-pressed={ledger.madrugadaMode}
               onClick={toggleMadrugadaMode}
               title="Alterna entre TV Câmara 22h e Modo Madrugada das 3h (baixaria máxima sem filtro!)"
             >
@@ -405,9 +544,9 @@ export function App() {
               <Vote size={13} /> {isVoting ? "Apurando..." : "Abrir Votação"}
             </button>
 
-            {ledger.suggestedMoves.map((move) => (
+            {ledger.suggestedMoves.map((move, idx) => (
               <button
-                key={move.label}
+                key={`${move.tone}-${move.label}-${idx}`}
                 type="button"
                 className={`tactical-chip tone-${move.tone}`}
                 disabled={isVoting}
@@ -435,7 +574,8 @@ export function App() {
               type="button"
               className={`mic-tribuna-btn ${isRecordingMic ? "is-recording" : ""}`}
               onClick={() => void handleToggleTribunaMic()}
-              disabled={isTranscribing}
+              disabled={isTranscribing || isVoting}
+              aria-pressed={isRecordingMic}
               title={
                 isRecordingMic
                   ? "Parar gravação e enviar pro Plenário"
@@ -449,6 +589,7 @@ export function App() {
             <input
               type="text"
               className="composer-input"
+              aria-label="Mensagem para o Plenário"
               placeholder={
                 isTranscribing
                   ? "Transcrevendo sua fala da tribuna..."
@@ -516,7 +657,7 @@ export function App() {
                 className="rail-action-btn"
                 onClick={() => setDrawerState({ open: true, tab: "bancada" })}
               >
-                <Users size={14} /> + Adicionar 4º Deputado / Bancada
+                <Users size={14} /> + Adicionar Convidado / Bancada
               </button>
               <button
                 type="button"
@@ -531,7 +672,7 @@ export function App() {
           </div>
 
           <div className="rail-card">
-            <span className="rail-kicker">UNIVERSO ANEXO IV (SOLO)</span>
+            <span className="rail-kicker">UNIVERSO QUARTETO (SOLO)</span>
             <div className="rail-links">
               <a
                 href="https://gabinetedovava.pages.dev"
@@ -562,6 +703,48 @@ export function App() {
         </aside>
       </div>
 
+      {/* Optional Access Code Gate (only shown if server configured ACCESS_CODE) */}
+      {accessRequired && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Senha de acesso ao Plenário"
+        >
+          <form className="modal-card" onSubmit={handleAccessSubmit}>
+            <div className="modal-header-row">
+              <div>
+                <span className="modal-kicker">
+                  <Lock size={13} /> ACESSO RESTRITO · MESA DIRETORA
+                </span>
+                <h3>Senha do Plenário</h3>
+              </div>
+            </div>
+            <input
+              type="password"
+              className="composer-input"
+              aria-label="Digite a senha do Plenário"
+              placeholder="Digite a senha de acesso..."
+              value={gateInput}
+              onChange={(e) => setGateInput(e.target.value)}
+              autoFocus
+            />
+            {gateError && (
+              <p style={{ margin: 0, color: "#fca5a5", fontSize: "13px" }}>
+                {gateError}
+              </p>
+            )}
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={gateSubmitting || !gateInput.trim()}
+            >
+              {gateSubmitting ? "Verificando..." : "Entrar no Plenário"}
+            </button>
+          </form>
+        </div>
+      )}
+
       {/* Modals & Drawer (User-triggered only — ZERO modal hijacks!) */}
       <VotingPanelModal
         vote={selectedVote}
@@ -575,7 +758,7 @@ export function App() {
         open={drawerState.open}
         initialTab={drawerState.tab}
         ledger={ledger}
-        activeDeputies={activeDeputies}
+        isVoting={isVoting}
         onClose={() => setDrawerState((prev) => ({ ...prev, open: false }))}
         onToggleDeputy={toggleDeputy}
         onAddGuest={addCustomGuest}

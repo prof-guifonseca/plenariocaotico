@@ -42,6 +42,14 @@ textarea {
   color: inherit;
 }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+
 /* =========================================================
    APP SHELL — EXACT 100dvh ON BOTH DESKTOP & MOBILE
    ========================================================= */
@@ -303,6 +311,25 @@ textarea {
   padding: 10px 14px;
   background: rgba(8, 16, 24, 0.85);
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.plenary-stage.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.plenary-stage.is-crowded {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.plenary-stage.is-crowded .deputy-cam {
+  flex: 0 0 218px;
+}
+
+.plenary-stage.is-crowded .deputy-cam-avatar-wrap {
+  width: 56px;
+  height: 56px;
 }
 
 .deputy-cam {
@@ -1756,7 +1783,7 @@ textarea {
    ========================================================= */
 @media (max-width: 960px) {
   .broadcast-header {
-    padding: 6px 8px;
+    padding: max(6px, env(safe-area-inset-top)) 8px 6px;
     gap: 5px;
   }
 
@@ -1935,7 +1962,19 @@ textarea {
   }
 
   .composer-input {
-    font-size: 14px;
+    font-size: 16px;
+  }
+
+  .cam-muted-overlay {
+    font-size: 6.5px;
+    padding: 1px;
+  }
+
+  .cam-focus-badge {
+    font-size: 6.5px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
   }
 
   .send-btn span {
@@ -1959,5 +1998,15 @@ textarea {
   .cover-export-box {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Download, FileText, X } from "lucide-react";
 import type { PlenaryAct } from "../shared/plenaryState";
 import { exportPlenaryActPng } from "../utils/plenaryCardExport";
@@ -8,6 +9,15 @@ interface PlenaryActModalProps {
 }
 
 export function PlenaryActModal({ act, onClose }: PlenaryActModalProps) {
+  useEffect(() => {
+    if (!act) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [act, onClose]);
+
   if (!act) return null;
 
   return (
@@ -56,7 +66,7 @@ export function PlenaryActModal({ act, onClose }: PlenaryActModalProps) {
           <button
             type="button"
             className="btn-primary"
-            onClick={() => exportPlenaryActPng(act)}
+            onClick={() => void exportPlenaryActPng(act)}
           >
             <Download size={15} /> Baixar Card PNG (1080×1080)
           </button>

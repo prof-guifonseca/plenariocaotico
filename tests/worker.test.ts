@@ -363,4 +363,172 @@ describe("Plenário Caótico Cloudflare Worker API", () => {
     expect(okRes.status).toBe(200);
     expect(okRes.headers.get("Content-Type")).toContain("audio/mpeg");
   });
+
+  it("enforces security headers, Content-Type: application/json (415), same-origin CSRF (403), and optional ACCESS_CODE (401/200)", async () => {
+    const health = await app.request("/api/health", {}, { ...MOCK_ENV, ACCESS_CODE: "  segredo123  " });
+    expect(health.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(health.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(health.headers.get("Cache-Control")).toBe("no-store");
+    const healthData = (await health.json()) as { requiresAccessCode: boolean };
+    expect(healthData.requiresAccessCode).toBe(true);
+
+    // Rejects text/plain JSON CSRF
+    const badCt = await app.request(
+      "/api/plenary/orchestrate",
+      {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ userMessage: "oi" }),
+      },
+      MOCK_ENV
+    );
+    expect(badCt.status).toBe(415);
+
+    // Rejects cross-origin POST
+    const badOrigin = await app.request(
+      "https://plenariocaotico.pages.dev/api/plenary/orchestrate",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://evil.example",
+        },
+        body: JSON.stringify({ userMessage: "oi" }),
+      },
+      MOCK_ENV
+    );
+    expect(badOrigin.status).toBe(403);
+
+    // Enforces ACCESS_CODE when set (trimmed)
+    const noAuth = await app.request(
+      "/api/plenary/tts",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ speakerId: "vava", text: "Pela ordem!" }),
+      },
+      { ...MOCK_ENV, ACCESS_CODE: "  segredo123  " }
+    );
+    expect(noAuth.status).toBe(401);
+
+    const verifyOk = await app.request(
+      "/api/auth/verify",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accessCode: "segredo123" }),
+      },
+      { ...MOCK_ENV, ACCESS_CODE: "  segredo123  " }
+    );
+    expect(verifyOk.status).toBe(200);
+  });
+
+  it("handles regex-special guest names like 'Dep. (C++) [VIP]' without crashing /api/plenary/speak", async () => {
+    const encoder = new TextEncoder();
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(
+                'data: {"type":"response.output_text.delta","delta":"Dep. (C++): Vamos privatizar o compilador da Câmara!"}\n\n'
+              )
+            );
+            controller.close();
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "text/event-stream" } }
+      )
+    );
+
+    const res = await app.request(
+      "/api/plenary/speak",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          speakerId: "guest_cpp",
+          moveType: "discurso",
+          targetId: "plenario",
+          dramaticCue: "Defender código privado",
+          maxChars: 180,
+          ledger: {
+            activeDeputyIds: ["vava", "bento", "clarice", "jeremias", "guest_cpp"],
+            customGuests: [
+              {
+                id: "guest_cpp",
+                name: "Dep. (C++) [VIP]",
+                party: "P++/SP",
+                roleLabel: "Bancada Tech",
+                ideology: "Privatizar tudo.",
+                achillesHeel: "Memory leak.",
+              },
+            ],
+          },
+        }),
+      },
+      MOCK_ENV
+    );
+
+    expect(res.status).toBe(200);
+    const raw = await res.text();
+    expect(raw).toContain("Vamos privatizar o compilador da Câmara!");
+    expect(raw).toContain('"done":true');
+  });
+
+  it("caps nominal vote total cleanly at <= 513 seats and supports 7 active deputies", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          output_text: JSON.stringify({
+            pauta: "PEC dos 7 Deputados",
+            resultado: "APROVADA",
+            placarPlenario: { sim: 400, nao: 350, abstencao: 60, obstrucao: 40 },
+            jabutiDetectado: "Art. 4º libera café gourmet.",
+            votosDeputados: [
+              { deputyId: "vava", voto: "SIM", justificativa: "Fechado!" },
+              { deputyId: "bento", voto: "OBSTRUCAO", justificativa: "7 votos!" },
+            ],
+          }),
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    const guests = [
+      { id: "guest_1", name: "Dep. Um", party: "P1/SP", roleLabel: "R1", ideology: "I1", achillesHeel: "H1" },
+      { id: "guest_2", name: "Dep. Dois", party: "P2/RJ", roleLabel: "R2", ideology: "I2", achillesHeel: "H2" },
+      { id: "guest_3", name: "Dep. Tres", party: "P3/MG", roleLabel: "R3", ideology: "I3", achillesHeel: "H3" },
+    ];
+
+    const res = await app.request(
+      "/api/plenary/vote",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          topic: "PEC dos 7 Deputados",
+          ledger: {
+            activeDeputyIds: ["vava", "bento", "clarice", "jeremias", "guest_1", "guest_2", "guest_3"],
+            customGuests: guests,
+          },
+        }),
+      },
+      MOCK_ENV
+    );
+
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      votosDeputados: Array<{ deputyId: string }>;
+      placarPlenario: { sim: number; nao: number; abstencao: number; obstrucao: number };
+    };
+    expect(data.votosDeputados).toHaveLength(7);
+    const total =
+      data.placarPlenario.sim +
+      data.placarPlenario.nao +
+      data.placarPlenario.abstencao +
+      data.placarPlenario.obstrucao;
+    expect(total).toBeLessThanOrEqual(513);
+    expect(data.placarPlenario.obstrucao).toBeGreaterThanOrEqual(7);
+  });
 });

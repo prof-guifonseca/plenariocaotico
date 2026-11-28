@@ -1,6 +1,6 @@
 # Plenário Caótico — TV Câmara Satírica (Multiagente)
 
-Aplicação web multiagente que reúne a **Trinca Caótica do Anexo IV** em uma Sessão Plenária ao vivo não roteirizada — com **Caos Organizado**, votação nominal em painel eletrônico, SFX de plenário, modo de rádio falado (TTS) e **arquitetura 100% plugável** para adicionar novas personas ao debate.
+Aplicação web multiagente que reúne o **Quarteto Caótico da Câmara** em uma Sessão Plenária ao vivo não roteirizada — com **Caos Organizado**, votação nominal em painel eletrônico, SFX de plenário, modo de rádio falado (TTS), **Modo 3h da Manhã** e **arquitetura 100% plugável** para adicionar novas personas ao debate.
 
 ## Deputados Incluídos no Quarteto Caótico
 - **Dr. Valdemar "Vavá" Braga (`PMD/DF`)** — Presidente da Câmara / Centrão Raiz Analógico ([Gabinete Solo](https://gabinetedovava.pages.dev))

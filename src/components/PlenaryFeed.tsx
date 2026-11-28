@@ -10,7 +10,7 @@ import type {
 
 interface PlenaryFeedProps {
   turns: PlenaryTurn[];
-  activeDeputies: DeputyPersona[];
+  allKnownDeputies: DeputyPersona[];
   queuedSpeakerLabel: string;
   findActById: (id?: string) => PlenaryAct | undefined;
   findVoteById: (id?: string) => NominalVoteRecord | undefined;
@@ -29,7 +29,7 @@ const MOVE_BADGE_MAP: Record<PlenaryMoveType, string> = {
 
 export function PlenaryFeed({
   turns,
-  activeDeputies,
+  allKnownDeputies,
   queuedSpeakerLabel,
   findActById,
   findVoteById,
@@ -37,7 +37,8 @@ export function PlenaryFeed({
   onOpenVote,
 }: PlenaryFeedProps) {
   const feedRef = useRef<HTMLDivElement | null>(null);
-  const endRef = useRef<HTMLDivElement | null>(null);
+  const isNearBottomRef = useRef(true);
+  const lastTurnCountRef = useRef(turns.length);
 
   const scrollToBottom = () => {
     const el = feedRef.current;
@@ -45,7 +46,23 @@ export function PlenaryFeed({
     el.scrollTop = el.scrollHeight;
   };
 
+  const handleScroll = () => {
+    const el = feedRef.current;
+    if (!el) return;
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isNearBottomRef.current = dist < 130;
+  };
+
   useEffect(() => {
+    const lastTurn = turns[turns.length - 1];
+    const userJustSent =
+      turns.length > lastTurnCountRef.current && lastTurn?.speakerId === "user";
+    lastTurnCountRef.current = turns.length;
+
+    if (!isNearBottomRef.current && !userJustSent) {
+      return;
+    }
+
     let raf1 = 0;
     let raf2 = 0;
     raf1 = requestAnimationFrame(() => {
@@ -64,8 +81,7 @@ export function PlenaryFeed({
     const el = feedRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
-      const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-      if (distFromBottom < 140) {
+      if (isNearBottomRef.current) {
         scrollToBottom();
       }
     });
@@ -73,7 +89,8 @@ export function PlenaryFeed({
     return () => ro.disconnect();
   }, []);
 
-  const deputyById = new Map(activeDeputies.map((d) => [d.id, d]));
+  // Preserve avatars & accent colors even for deputies toggled off mid-session
+  const deputyById = new Map(allKnownDeputies.map((d) => [d.id, d]));
 
   return (
     <div
@@ -82,6 +99,7 @@ export function PlenaryFeed({
       role="log"
       aria-live="polite"
       aria-label="Taquigrafia ao vivo do Plenário"
+      onScroll={handleScroll}
     >
       {turns.map((turn) => {
         const vote = findVoteById(turn.voteId);
@@ -180,7 +198,7 @@ export function PlenaryFeed({
                 style={{ borderColor: accent }}
               >
                 {avatarPath ? (
-                  <img src={avatarPath} alt={turn.speakerName} />
+                  <img src={avatarPath} alt="" aria-hidden="true" />
                 ) : (
                   <span style={{ background: accent }}>
                     {dep?.avatars.initials || "DP"}
@@ -250,8 +268,6 @@ export function PlenaryFeed({
           <span>{queuedSpeakerLabel}</span>
         </div>
       )}
-
-      <div ref={endRef} />
     </div>
   );
 }

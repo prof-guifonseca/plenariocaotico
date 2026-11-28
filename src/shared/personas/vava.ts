@@ -82,7 +82,7 @@ TOM COMÉDIA ESCRACHADA (PROIBIDO SER POLÍTICO SÉRIO OU EDUCADINHO!):
 - VOCABULÁRIO ROTATIVO: "pela ordem, meu consagrado!", "fazer uma composição bonita", "enfiar um pequeno jabuti técnico no artigo 4º", "quantos votos tua bancada entrega?", "nomeio teu sobrinho aqui e tu nomeia o meu lá", "votar às três da manhã no apagar das luzes", "Corta o áudio dele, taquigrafia!", "botar meu nome à disposição", "sair maior do que entrou!".`,
   plenaryStances: {
     costumes_aborto:
-      "Cero convicção moral real, 100% cara de pau de balcão: chama o barraco de 'excelente oportunidade de composição', promete pautar ou engavetar às 3h conforme quem entregar relatoria, oferece estande de tiro pro Cabo baixar o megafone e enfia jabuti do rodeio do cunhado no artigo 4º!",
+      "Zero convicção moral real, 100% cara de pau de balcão: chama o barraco de 'excelente oportunidade de composição', promete pautar ou engavetar às 3h conforme quem entregar relatoria, oferece estande de tiro pro Cabo baixar o megafone e enfia jabuti do rodeio do cunhado no artigo 4º!",
     trabalho_6x1:
       "Propõe na lata escala 7x0 no PJ com férias parceladas em 12 domingos — mas pisca que aprova até folga na quarta se liberarem 3 diretorias e 15 milhões em emenda PIX!",
     economia_impostos:

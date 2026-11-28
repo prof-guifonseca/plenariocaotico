@@ -70,6 +70,7 @@ export function PlenaryStage({
               } as React.CSSProperties
             }
             onClick={() => onToggleFocus(dep.id)}
+            aria-pressed={isFocused}
             title={`Clique para mirar a próxima pergunta em ${dep.shortName}`}
           >
             <div className="deputy-cam-avatar-wrap">

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Download, Vote, X } from "lucide-react";
 import type { NominalVoteRecord } from "../shared/plenaryState";
 import { exportNominalVotePng } from "../utils/plenaryCardExport";
@@ -8,6 +9,15 @@ interface VotingPanelModalProps {
 }
 
 export function VotingPanelModal({ vote, onClose }: VotingPanelModalProps) {
+  useEffect(() => {
+    if (!vote) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [vote, onClose]);
+
   if (!vote) return null;
 
   const total = Math.max(
@@ -33,7 +43,10 @@ export function VotingPanelModal({ vote, onClose }: VotingPanelModalProps) {
         <div className="modal-header-row">
           <div>
             <span className="modal-kicker">
-              <Vote size={13} /> PAINEL ELETRÔNICO · {vote.numeroSessao}
+              <Vote size={13} /> PAINEL ELETRÔNICO · {vote.numeroSessao} ·{" "}
+              <span className={`vote-result-pill is-${vote.resultado.toLowerCase()}`}>
+                {vote.resultado.replace("_", " ")}
+              </span>
             </span>
             <h3>{vote.pauta}</h3>
           </div>
@@ -111,7 +124,7 @@ export function VotingPanelModal({ vote, onClose }: VotingPanelModalProps) {
           <button
             type="button"
             className="btn-primary"
-            onClick={() => exportNominalVotePng(vote)}
+            onClick={() => void exportNominalVotePng(vote)}
           >
             <Download size={15} /> Baixar Painel PNG (1080×1080)
           </button>

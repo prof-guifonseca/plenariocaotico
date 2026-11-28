@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyDirectorPatchToLedger,
   createInitialPlenaryLedger,
+  sanitizeDirectorPatch,
   sanitizeOrchestratorPlan,
 } from "../src/shared/plenaryState";
 
@@ -103,5 +104,68 @@ describe("Plenary State Engine & Organized Chaos Sanitizer", () => {
     expect(plan.beats[0].muteTargetAfter).toBe("");
     expect(plan.beats[1].speakerId).toBe("vava");
     expect(plan.beats[1].muteTargetAfter).toBe("clarice");
+  });
+
+  it("prevents a deputy muted by Vavá on beat 0 from speaking on later beats of the same round", () => {
+    const plan = sanitizeOrchestratorPlan(
+      {
+        topicSummary: "Debate quente",
+        openingSfx: "gavel",
+        beats: [
+          {
+            speakerId: "vava",
+            moveType: "corte_microfone",
+            targetId: "bento",
+            dramaticCue: "Cortar áudio do Bento",
+            stageEvent: "",
+            maxChars: 170,
+            muteTargetAfter: "bento",
+          },
+          {
+            speakerId: "bento",
+            moveType: "aparte",
+            targetId: "vava",
+            dramaticCue: "Tentar falar mutado",
+            stageEvent: "",
+            maxChars: 160,
+            muteTargetAfter: "",
+          },
+          {
+            speakerId: "clarice",
+            moveType: "provocacao",
+            targetId: "vava",
+            dramaticCue: "Zombar do corte",
+            stageEvent: "",
+            maxChars: 170,
+            muteTargetAfter: "",
+          },
+        ],
+      },
+      ["vava", "bento", "clarice", "jeremias"],
+      []
+    );
+
+    expect(plan.beats.map((b) => b.speakerId)).toEqual(["vava", "clarice"]);
+  });
+
+  it("sanitizes malformed director output and scrubs English 'Visitor'", () => {
+    const clean = sanitizeDirectorPatch(
+      {
+        meterDelta: { tumulto: 999, audienciaK: -99, custoBilhoes: 500, decoro: -100 },
+        usedTropesByDeputy: [{ deputyId: "invalid", tropes: ["x"] }, { deputyId: "vava", tropes: ["jabuti"] }],
+        newFacts: ["Visitor pressionou o plenário"],
+        headlineTicker: "Visitor enfrenta Vavá",
+        suggestedMoves: [],
+        act: { type: "invalid_type", authorId: "unknown", titulo: "x", corpo: "y", rodape: "", valorTag: "" },
+      },
+      ["vava", "bento"]
+    );
+
+    expect(clean.meterDelta.tumulto).toBe(32);
+    expect(clean.meterDelta.decoro).toBe(-30);
+    expect(clean.usedTropesByDeputy).toEqual([{ deputyId: "vava", tropes: ["jabuti"] }]);
+    expect(clean.newFacts[0]).toBe("Visitante pressionou o plenário");
+    expect(clean.headlineTicker).toBe("Visitante enfrenta Vavá");
+    expect(clean.act.type).toBe("none");
   });
 });

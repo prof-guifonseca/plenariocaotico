@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Check,
   Download,
@@ -15,7 +15,7 @@ import {
   CORE_DEPUTY_REGISTRY,
   createCustomGuestDeputy,
 } from "../shared/personas/registry";
-import type { CustomGuestDeputyInput, DeputyPersona } from "../shared/personas/types";
+import type { CustomGuestDeputyInput } from "../shared/personas/types";
 import type {
   NominalVoteRecord,
   PlenaryAct,
@@ -34,7 +34,7 @@ interface BenchManagerDrawerProps {
   open: boolean;
   initialTab?: DrawerTab;
   ledger: PlenaryLedger;
-  activeDeputies: DeputyPersona[];
+  isVoting: boolean;
   onClose: () => void;
   onToggleDeputy: (id: string) => void;
   onAddGuest: (guest: CustomGuestDeputyInput) => void;
@@ -66,7 +66,7 @@ const GUEST_TEMPLATES: CustomGuestDeputyInput[] = [
       "Ruralista raiz de chapéu que mede qualquer projeto em arrobas de boi e hectares de soja, defende crédito agrícola infinito com juro zero e acusa vegetariano de conspiração europeia.",
     achillesHeel:
       "Reclama de gasto público mas acabou de aprovar perdão bilionário de dívida rural pra própria fazenda.",
-    accentHex: "#34d399",
+    accentHex: "#fb923c",
     ttsVoice: "cedar",
   },
 ];
@@ -75,6 +75,7 @@ export function BenchManagerDrawer({
   open,
   initialTab = "bancada",
   ledger,
+  isVoting,
   onClose,
   onToggleDeputy,
   onAddGuest,
@@ -92,12 +93,32 @@ export function BenchManagerDrawer({
   const [guestIdeology, setGuestIdeology] = useState("");
   const [guestHeel, setGuestHeel] = useState("");
 
+  // Sync active tab whenever drawer opens on a requested tab (fixes Folder/Arquivo button!)
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab);
+    }
+  }, [open, initialTab]);
+
+  // Escape key dismissal
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const allGuests = ledger.customGuests.map((g, i) =>
     createCustomGuestDeputy(g, i)
   );
   const allDeputies = [...CORE_DEPUTY_REGISTRY, ...allGuests];
+  const existingGuestNames = new Set(
+    ledger.customGuests.map((g) => g.name.trim().toLowerCase())
+  );
 
   const handleSubmitGuest = (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,6 +248,7 @@ export function BenchManagerDrawer({
                             enabled ? "is-on" : ""
                           }`}
                           disabled={!canDisable}
+                          aria-pressed={enabled}
                           onClick={() => onToggleDeputy(dep.id)}
                         >
                           {enabled ? (
@@ -266,22 +288,31 @@ export function BenchManagerDrawer({
                 {ledger.customGuests.length < 3 && (
                   <>
                     <div className="guest-presets">
-                      {GUEST_TEMPLATES.map((tpl) => (
-                        <button
-                          key={tpl.name}
-                          type="button"
-                          className="guest-preset-btn"
-                          onClick={() => onAddGuest(tpl)}
-                        >
-                          + Convocar {tpl.name} ({tpl.party})
-                        </button>
-                      ))}
+                      {GUEST_TEMPLATES.map((tpl) => {
+                        const alreadyIn = existingGuestNames.has(
+                          tpl.name.trim().toLowerCase()
+                        );
+                        return (
+                          <button
+                            key={tpl.name}
+                            type="button"
+                            className="guest-preset-btn"
+                            disabled={alreadyIn}
+                            onClick={() => onAddGuest(tpl)}
+                          >
+                            {alreadyIn
+                              ? `✓ ${tpl.name} já em plenário`
+                              : `+ Convocar ${tpl.name} (${tpl.party})`}
+                          </button>
+                        );
+                      })}
                     </div>
 
                     <form className="guest-form" onSubmit={handleSubmitGuest}>
                       <div className="guest-form-row">
                         <input
                           type="text"
+                          aria-label="Nome do deputado convidado"
                           placeholder="Nome (ex: Dep. Dr. Crypto)"
                           value={guestName}
                           onChange={(e) => setGuestName(e.target.value)}
@@ -290,6 +321,7 @@ export function BenchManagerDrawer({
                         />
                         <input
                           type="text"
+                          aria-label="Partido e UF do deputado convidado"
                           placeholder="Partido/UF (ex: PTX/SP)"
                           value={guestParty}
                           onChange={(e) => setGuestParty(e.target.value)}
@@ -298,6 +330,7 @@ export function BenchManagerDrawer({
                       </div>
                       <input
                         type="text"
+                        aria-label="Bancada ou cargo do deputado convidado"
                         placeholder="Bancada / Cargo (ex: Frente da Planilha)"
                         value={guestRole}
                         onChange={(e) => setGuestRole(e.target.value)}
@@ -305,6 +338,7 @@ export function BenchManagerDrawer({
                       />
                       <textarea
                         rows={2}
+                        aria-label="Ideologia e estilo satírico"
                         placeholder="Ideologia e estilo satírico (ex: quer privatizar o ar condicionado do plenário...)"
                         value={guestIdeology}
                         onChange={(e) => setGuestIdeology(e.target.value)}
@@ -313,6 +347,7 @@ export function BenchManagerDrawer({
                       />
                       <input
                         type="text"
+                        aria-label="Calcanhar de Aquiles opcional"
                         placeholder="Calcanhar de Aquiles pros colegas atacarem (opcional)"
                         value={guestHeel}
                         onChange={(e) => setGuestHeel(e.target.value)}
@@ -339,6 +374,7 @@ export function BenchManagerDrawer({
                     className={`role-card ${
                       ledger.visitorRoleId === role.id ? "is-active" : ""
                     }`}
+                    aria-pressed={ledger.visitorRoleId === role.id}
                     onClick={() => onSelectRole(role.id)}
                   >
                     <span className="role-badge">{role.badge}</span>
@@ -355,6 +391,7 @@ export function BenchManagerDrawer({
                     key={topic.id}
                     type="button"
                     className="topic-card"
+                    disabled={isVoting}
                     onClick={() => {
                       onPickTopic(topic);
                       onClose();
@@ -395,8 +432,8 @@ export function BenchManagerDrawer({
               </h4>
               {ledger.votes.length === 0 ? (
                 <p className="empty-archive">
-                  Nenhuma votação nominal realizada ainda. Clique em “🗳️ Votar”
-                  na barra do plenário!
+                  Nenhuma votação nominal realizada ainda. Clique em “🗳️ Abrir
+                  Votação” na barra do plenário!
                 </p>
               ) : (
                 <div className="archive-list">

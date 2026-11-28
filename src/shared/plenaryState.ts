@@ -208,10 +208,159 @@ export function createInitialPlenaryLedger(
   };
 }
 
+const VALID_ACT_TYPES = new Set<PlenaryActType>([
+  "emenda_jabuti",
+  "nota_repudio",
+  "corte_reels",
+  "corte_microfone_ata",
+]);
+
+const VALID_TONES = new Set<SuggestedIntervention["tone"]>([
+  "gasolina",
+  "expor",
+  "acordo",
+]);
+
+function scrubPt(value: unknown, maxLen: number): string {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\bVisitor\b/gi, "Visitante")
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function sanitizeDirectorPatch(
+  raw: unknown,
+  activeDeputyIds: string[]
+): PlenaryDirectorPatch {
+  const validIds = new Set(activeDeputyIds);
+  const fallbackAuthor = activeDeputyIds[0] ?? "vava";
+  const fallback: PlenaryDirectorPatch = {
+    meterDelta: { tumulto: 8, audienciaK: 9, custoBilhoes: 0, decoro: -5 },
+    usedTropesByDeputy: [],
+    newFacts: [],
+    headlineTicker: "",
+    suggestedMoves: [],
+    act: {
+      type: "none",
+      authorId: fallbackAuthor,
+      titulo: "",
+      corpo: "",
+      rodape: "",
+      valorTag: "",
+    },
+  };
+
+  if (!raw || typeof raw !== "object") return fallback;
+  const obj = raw as Record<string, unknown>;
+  const deltaObj =
+    obj.meterDelta && typeof obj.meterDelta === "object"
+      ? (obj.meterDelta as Record<string, unknown>)
+      : {};
+
+  const usedTropesByDeputy: Array<{ deputyId: string; tropes: string[] }> = [];
+  if (Array.isArray(obj.usedTropesByDeputy)) {
+    for (const item of obj.usedTropesByDeputy.slice(0, 7)) {
+      if (!item || typeof item !== "object") continue;
+      const e = item as Record<string, unknown>;
+      const deputyId = typeof e.deputyId === "string" ? e.deputyId : "";
+      if (!validIds.has(deputyId)) continue;
+      const tropes = Array.isArray(e.tropes)
+        ? e.tropes
+            .slice(0, 4)
+            .map((t) => scrubPt(t, 40))
+            .filter(Boolean)
+        : [];
+      if (tropes.length > 0) {
+        usedTropesByDeputy.push({ deputyId, tropes });
+      }
+    }
+  }
+
+  const newFacts = Array.isArray(obj.newFacts)
+    ? obj.newFacts
+        .slice(0, 3)
+        .map((f) => scrubPt(f, 110))
+        .filter(Boolean)
+    : [];
+
+  const suggestedMoves: SuggestedIntervention[] = [];
+  if (Array.isArray(obj.suggestedMoves)) {
+    for (const item of obj.suggestedMoves.slice(0, 3)) {
+      if (!item || typeof item !== "object") continue;
+      const m = item as Record<string, unknown>;
+      const label = scrubPt(m.label, 38);
+      const prompt = scrubPt(m.prompt, 220);
+      const tone: SuggestedIntervention["tone"] =
+        typeof m.tone === "string" &&
+        VALID_TONES.has(m.tone as SuggestedIntervention["tone"])
+          ? (m.tone as SuggestedIntervention["tone"])
+          : "gasolina";
+      if (label && prompt) {
+        suggestedMoves.push({ label, prompt, tone });
+      }
+    }
+  }
+
+  const actObj =
+    obj.act && typeof obj.act === "object"
+      ? (obj.act as Record<string, unknown>)
+      : {};
+  const rawActType = typeof actObj.type === "string" ? actObj.type : "none";
+  const actType: "none" | PlenaryActType = VALID_ACT_TYPES.has(
+    rawActType as PlenaryActType
+  )
+    ? (rawActType as PlenaryActType)
+    : "none";
+  const actAuthor =
+    typeof actObj.authorId === "string" && validIds.has(actObj.authorId)
+      ? actObj.authorId
+      : fallbackAuthor;
+
+  return {
+    meterDelta: {
+      tumulto: clamp(
+        typeof deltaObj.tumulto === "number" ? deltaObj.tumulto : 8,
+        -20,
+        32
+      ),
+      audienciaK: clamp(
+        typeof deltaObj.audienciaK === "number" ? deltaObj.audienciaK : 9,
+        -10,
+        75
+      ),
+      custoBilhoes: clamp(
+        typeof deltaObj.custoBilhoes === "number" ? deltaObj.custoBilhoes : 0,
+        0,
+        250
+      ),
+      decoro: clamp(
+        typeof deltaObj.decoro === "number" ? deltaObj.decoro : -5,
+        -30,
+        16
+      ),
+    },
+    usedTropesByDeputy,
+    newFacts,
+    headlineTicker: scrubPt(obj.headlineTicker, 130),
+    suggestedMoves,
+    act: {
+      type: actType,
+      authorId: actAuthor,
+      titulo: scrubPt(actObj.titulo, 96),
+      corpo: scrubPt(actObj.corpo, 280),
+      rodape: scrubPt(actObj.rodape, 140),
+      valorTag: scrubPt(actObj.valorTag, 48),
+    },
+  };
+}
+
 export function applyDirectorPatchToLedger(
   ledger: PlenaryLedger,
   patch: PlenaryDirectorPatch,
-  authorNameLookup: (id: string) => string
+  authorNameLookup: (id: string) => string,
+  prebuiltActId?: string
 ): { ledger: PlenaryLedger; createdAct: PlenaryAct | null } {
   const nextRound = ledger.roundCount + 1;
   const tumulto = clamp(
@@ -240,8 +389,8 @@ export function applyDirectorPatchToLedger(
   };
   const roomAdditions: string[] = [];
 
-  for (const entry of patch.usedTropesByDeputy) {
-    const clean = entry.tropes
+  for (const entry of patch.usedTropesByDeputy ?? []) {
+    const clean = (entry.tropes ?? [])
       .map((t) => t.trim().slice(0, 36))
       .filter(Boolean);
     if (clean.length === 0) continue;
@@ -259,32 +408,38 @@ export function applyDirectorPatchToLedger(
   const nextFacts = Array.from(
     new Set([
       ...ledger.facts,
-      ...patch.newFacts.map((f) => f.trim().slice(0, 110)).filter(Boolean),
+      ...(patch.newFacts ?? []).map((f) => f.trim().slice(0, 110)).filter(Boolean),
     ])
   ).slice(-8);
 
   let createdAct: PlenaryAct | null = null;
   const nextActs = [...ledger.acts];
-  if (patch.act.type !== "none" && patch.act.titulo.trim()) {
+  if (patch.act && patch.act.type !== "none" && patch.act.titulo.trim()) {
     const lastAct = ledger.acts[0];
     if (!lastAct || lastAct.type !== patch.act.type || nextRound >= 3) {
+      const year = new Date().getFullYear();
       createdAct = {
-        id: `ACT-${Date.now().toString(36).toUpperCase()}-${nextActs.length + 1}`,
+        id:
+          prebuiltActId ||
+          `ACT-${Date.now().toString(36).toUpperCase()}-${nextActs.length + 1}`,
         type: patch.act.type,
         authorId: patch.act.authorId,
         authorName: authorNameLookup(patch.act.authorId),
-        protocolo: `PL-${2026}-${String(104 + nextActs.length * 17)}`,
+        protocolo: `PL-${year}-${String(104 + nextActs.length * 17)}`,
         titulo: patch.act.titulo.trim().slice(0, 96),
         corpo: patch.act.corpo.trim().slice(0, 280),
         rodape: patch.act.rodape.trim().slice(0, 140),
         valorTag: patch.act.valorTag.trim().slice(0, 48),
         createdAt: Date.now(),
       };
-      nextActs.unshift(createdAct);
+      // Deduplicate by ID under React StrictMode double-updater invocation
+      if (!nextActs.some((a) => a.id === createdAct!.id)) {
+        nextActs.unshift(createdAct);
+      }
     }
   }
 
-  const validSuggestions = patch.suggestedMoves
+  const validSuggestions = (patch.suggestedMoves ?? [])
     .filter((m) => m.label.trim() && m.prompt.trim())
     .slice(0, 3);
 
@@ -315,8 +470,8 @@ export function sanitizeOrchestratorPlan(
   mutedDeputyIds: string[] = []
 ): OrchestratorPlan {
   const validSet = new Set(activeDeputyIds);
-  const mutedSet = new Set(mutedDeputyIds);
-  const available = activeDeputyIds.filter((id) => !mutedSet.has(id));
+  const runningMuted = new Set(mutedDeputyIds);
+  const available = activeDeputyIds.filter((id) => !runningMuted.has(id));
   const fallbackPool = available.length > 0 ? available : activeDeputyIds;
 
   const fallbackPlan: OrchestratorPlan = {
@@ -361,7 +516,8 @@ export function sanitizeOrchestratorPlan(
     if (!item || typeof item !== "object") continue;
     const b = item as Record<string, unknown>;
     const speakerId = typeof b.speakerId === "string" ? b.speakerId : "";
-    if (!validSet.has(speakerId) || mutedSet.has(speakerId)) continue;
+    // Respect BOTH prior-round mutes AND same-round mutes applied by an earlier beat!
+    if (!validSet.has(speakerId) || runningMuted.has(speakerId)) continue;
     if (beats.length > 0 && beats[beats.length - 1].speakerId === speakerId) {
       continue;
     }
@@ -378,13 +534,9 @@ export function sanitizeOrchestratorPlan(
         ? b.targetId
         : "plenario";
     const dramaticCue =
-      typeof b.dramaticCue === "string" && b.dramaticCue.trim()
-        ? b.dramaticCue.trim().slice(0, 190)
-        : "Reaja com exagero cômico ao colega anterior.";
-    const stageEvent =
-      typeof b.stageEvent === "string" && b.stageEvent.trim()
-        ? b.stageEvent.trim().slice(0, 115)
-        : "";
+      scrubPt(b.dramaticCue, 190) ||
+      "Reaja com exagero cômico ao colega anterior.";
+    const stageEvent = scrubPt(b.stageEvent, 115);
     const maxChars = clamp(
       typeof b.maxChars === "number" ? b.maxChars : 195,
       125,
@@ -397,6 +549,10 @@ export function sanitizeOrchestratorPlan(
       speakerId === "vava"
         ? b.muteTargetAfter
         : "";
+
+    if (muteTargetAfter) {
+      runningMuted.add(muteTargetAfter);
+    }
 
     beats.push({
       speakerId,
@@ -421,10 +577,7 @@ export function sanitizeOrchestratorPlan(
       : "none";
 
   return {
-    topicSummary:
-      typeof obj.topicSummary === "string" && obj.topicSummary.trim()
-        ? obj.topicSummary.trim().replace(/\bVisitor\b/gi, "Visitante").slice(0, 96)
-        : fallbackPlan.topicSummary,
+    topicSummary: scrubPt(obj.topicSummary, 96) || fallbackPlan.topicSummary,
     openingSfx,
     beats,
   };
