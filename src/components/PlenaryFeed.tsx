@@ -233,7 +233,11 @@ export function PlenaryFeed({
 
                 <p className="turn-text">
                   {turn.content || (
-                    <span className="typing-dots">Abrindo microfone...</span>
+                    <span className="typing-dots">
+                      {turn.interrupted
+                        ? "Microfone cortado antes da fala."
+                        : "Abrindo microfone..."}
+                    </span>
                   )}
                   {turn.streaming && turn.content && (
                     <span className="stream-caret" aria-hidden="true" />
