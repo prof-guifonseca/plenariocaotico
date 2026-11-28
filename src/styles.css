@@ -125,6 +125,10 @@ textarea {
   white-space: nowrap;
 }
 
+.title-short {
+  display: none;
+}
+
 .brand-sub {
   font-family: var(--font-mono);
   font-size: 10px;
@@ -1709,14 +1713,22 @@ textarea {
    ========================================================= */
 @media (max-width: 960px) {
   .broadcast-header {
-    padding: 6px 10px;
+    padding: 6px 8px;
+    gap: 5px;
+  }
+
+  .brand-cluster {
     gap: 6px;
+    flex: 0 1 auto;
+    overflow: hidden;
   }
 
   .brand-title-wrap h1 {
-    font-size: 15px;
+    font-size: 14.5px;
   }
 
+  .title-full,
+  .tv-word,
   .brand-sub,
   .telemetry-desktop,
   .ctrl-label,
@@ -1724,17 +1736,34 @@ textarea {
     display: none;
   }
 
-  .telemetry-mobile-btn {
-    display: inline-flex;
+  .title-short {
+    display: inline;
   }
 
   .live-tv-badge {
-    padding: 3px 6px;
-    font-size: 9.5px;
+    padding: 4px;
+    border-radius: 999px;
   }
 
-  .ctrl-pill {
-    padding: 5px 8px;
+  .telemetry-mobile-btn {
+    display: inline-flex;
+    flex-shrink: 0;
+    white-space: nowrap;
+    gap: 4px;
+    padding: 4px 7px;
+    font-size: 10.5px;
+  }
+
+  .header-controls {
+    gap: 4px;
+  }
+
+  .ctrl-pill,
+  .icon-btn {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    justify-content: center;
   }
 
   .ticker-strip {

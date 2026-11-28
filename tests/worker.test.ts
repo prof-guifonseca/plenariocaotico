@@ -192,6 +192,7 @@ describe("Plenário Caótico Cloudflare Worker API", () => {
     expect(res.status).toBe(200);
     const record = (await res.json()) as {
       votosDeputados: Array<{ deputyId: string }>;
+      placarPlenario: { sim: number; nao: number; obstrucao: number; abstencao: number };
     };
     // Even if model omitted Clarice, worker backfills every active deputy!
     expect(record.votosDeputados.map((v) => v.deputyId)).toEqual([
@@ -199,6 +200,94 @@ describe("Plenário Caótico Cloudflare Worker API", () => {
       "bento",
       "clarice",
     ]);
+    expect(record.placarPlenario.obstrucao).toBeGreaterThanOrEqual(7);
+  });
+
+  it("POST /api/plenary/vote enforces tally consistency when active deputy abstains & sanitizes English 'Visitor'", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          output_text: JSON.stringify({
+            pauta: "Visitor cobra posição sobre aborto",
+            resultado: "REJEITADA",
+            placarPlenario: { sim: 164, nao: 297, abstencao: 0, obstrucao: 0 },
+            jabutiDetectado: "Art. 4º proíbe cortar microfone do rodeio.",
+            votosDeputados: [
+              { deputyId: "vava", voto: "ABSTENCAO", justificativa: "Só voto com relatoria!" },
+              { deputyId: "bento", voto: "SIM", justificativa: "Autonomia!" },
+              { deputyId: "clarice", voto: "NAO", justificativa: "Família tradicional!" },
+            ],
+          }),
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    const res = await app.request(
+      "/api/plenary/vote",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          topic: "Aborto",
+          ledger: { activeDeputyIds: ["vava", "bento", "clarice"] },
+        }),
+      },
+      MOCK_ENV
+    );
+
+    expect(res.status).toBe(200);
+    const record = (await res.json()) as {
+      pauta: string;
+      placarPlenario: { abstencao: number };
+    };
+    expect(record.pauta).not.toContain("Visitor");
+    expect(record.pauta).toContain("Visitante");
+    expect(record.placarPlenario.abstencao).toBeGreaterThanOrEqual(1);
+  });
+
+  it("POST /api/plenary/speak retries automatically with fallback model if primary stream emits empty text", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.close();
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            output_text:
+              "Ai, meu bem, esse discurso de DCE não engana ninguém aqui no plenário!",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+
+    const res = await app.request(
+      "/api/plenary/speak",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          speakerId: "clarice",
+          moveType: "aparte",
+          targetId: "bento",
+          dramaticCue: "Rebater Bento",
+          maxChars: 165,
+        }),
+      },
+      MOCK_ENV
+    );
+
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).toContain("discurso de DCE");
+    expect(text).toContain('"done":true');
   });
 
   it("POST /api/plenary/tts validates empty text and streams audio/mpeg", async () => {

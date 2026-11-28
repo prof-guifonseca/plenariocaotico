@@ -654,10 +654,9 @@ export function usePlenarySession() {
         speakerName: guest.name.split(/\s+/).slice(0, 2).join(" "),
         party: guest.party.toUpperCase(),
         moveType: "discurso",
-        content: `Pela ordem! ${guest.name} (${guest.party.toUpperCase()}) acaba de entrar no Plenário para defender: ${guest.ideology.slice(
-          0,
-          120
-        )}.`,
+        content: `Pela ordem! ${guest.name} (${guest.party.toUpperCase()}) acaba de assumir a tribuna pela ${
+          guest.roleLabel.trim() || "bancada convidada"
+        }! Pode mandar a pauta que eu já cheguei com o discurso afiado.`,
         createdAt: Date.now(),
       },
     ]);

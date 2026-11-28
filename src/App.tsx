@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -24,6 +24,7 @@ import { VotingPanelModal } from "./components/VotingPanelModal";
 import { PlenaryActModal } from "./components/PlenaryActModal";
 import { BenchManagerDrawer } from "./components/BenchManagerDrawer";
 import { usePlenarySession } from "./hooks/usePlenarySession";
+import { CORE_DEPUTY_REGISTRY } from "./shared/personas/registry";
 import { HOT_TOPICS, VISITOR_ROLES, type HotTopicPreset } from "./shared/topics";
 import type { NominalVoteRecord, PlenaryAct } from "./shared/plenaryState";
 import { exportSessionCoverPng } from "./utils/plenaryCardExport";
@@ -75,6 +76,22 @@ export function App() {
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+
+  // Silently warm browser cache for all 18 deputy mood portraits so swaps are 0ms with zero aborted requests
+  useEffect(() => {
+    const imgs: HTMLImageElement[] = [];
+    for (const dep of CORE_DEPUTY_REGISTRY) {
+      for (const mood of Object.values(dep.avatars.moods)) {
+        if (!mood.path) continue;
+        const img = new Image();
+        img.src = mood.path;
+        imgs.push(img);
+      }
+    }
+    return () => {
+      imgs.length = 0;
+    };
+  }, []);
 
   const focusedDeputy = focusedDeputyId
     ? activeDeputies.find((d) => d.id === focusedDeputyId)
@@ -164,10 +181,14 @@ export function App() {
       <header className="broadcast-header">
         <div className="brand-cluster">
           <span className="live-tv-badge">
-            <span className="live-dot-pulse" /> TV CÂMARA
+            <span className="live-dot-pulse" />
+            <span className="tv-word">TV CÂMARA</span>
           </span>
           <div className="brand-title-wrap">
-            <h1>Plenário Caótico</h1>
+            <h1>
+              <span className="title-full">Plenário Caótico</span>
+              <span className="title-short">Plenário</span>
+            </h1>
             <span className="brand-sub">
               {visitorRole.badge} · {activeDeputies.length} bancadas
             </span>

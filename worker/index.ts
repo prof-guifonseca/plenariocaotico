@@ -365,6 +365,7 @@ app.post("/api/plenary/orchestrate", async (c) => {
     });
 
     const plan = sanitizeOrchestratorPlan(raw, activeIds, ledger.mutedDeputyIds);
+    plan.topicSummary = plan.topicSummary.replace(/\bVisitor\b/gi, "Visitante");
     return c.json(plan);
   } catch (err) {
     console.error("[orchestrate] fallback:", err);
@@ -432,6 +433,7 @@ app.post("/api/plenary/speak", async (c) => {
   });
 
   const textModel = c.env.OPENAI_TEXT_MODEL || "gpt-6-luna";
+  const fallbackModel = c.env.OPENAI_ORCHESTRATOR_MODEL || "gpt-5.4-mini";
 
   const upstream = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
@@ -444,7 +446,7 @@ app.post("/api/plenary/speak", async (c) => {
       instructions,
       input: `Fale agora como ${speaker.shortName} (${speaker.party}) no microfone do plenário.`,
       stream: true,
-      max_output_tokens: 240,
+      max_output_tokens: 720,
     }),
     signal: c.req.raw.signal,
   });
@@ -517,10 +519,48 @@ app.post("/api/plenary/speak", async (c) => {
           processBlock(buffer);
         }
 
-        const cleaned = fullText
+        let cleaned = fullText
           .trim()
           .replace(/^["“]|["”]$/g, "")
           .replace(new RegExp(`^${speaker.shortName}\\s*:\\s*`, "i"), "");
+
+        // Automatic fast in-character retry if primary reasoning model emitted empty text
+        if (cleaned.length < 15 && !c.req.raw.signal.aborted) {
+          const retryBody: Record<string, unknown> = {
+            model: fallbackModel,
+            instructions,
+            input: `Responda agora em 1 ou 2 frases curtas no papel de ${speaker.shortName} (${speaker.party}).`,
+            max_output_tokens: 260,
+          };
+          if (/^gpt-5\.4/i.test(fallbackModel)) {
+            retryBody.reasoning = { effort: "none" };
+          }
+          const retryRes = await fetch("https://api.openai.com/v1/responses", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(retryBody),
+            signal: c.req.raw.signal,
+          }).catch(() => null);
+
+          if (retryRes?.ok) {
+            const retryJson = (await retryRes.json().catch(() => ({}))) as Record<
+              string,
+              unknown
+            >;
+            const retried = extractResponseText(retryJson)
+              .replace(/^["“]|["”]$/g, "")
+              .replace(new RegExp(`^${speaker.shortName}\\s*:\\s*`, "i"), "")
+              .trim();
+            if (retried.length >= 12) {
+              cleaned = retried;
+              emit({ delta: retried });
+            }
+          }
+        }
+
         const mood = inferDeputyMood(speaker, cleaned, moveType);
         emit({ done: true, text: cleaned, mood, speakerId: speaker.id });
       } catch (err) {
@@ -667,21 +707,39 @@ app.post("/api/plenary/vote", async (c) => {
       };
     });
 
+    const simMin = fullVotes.filter((v) => v.voto === "SIM").length;
+    const naoMin = fullVotes.filter((v) => v.voto === "NAO").length;
+    const absMin = fullVotes.filter((v) => v.voto === "ABSTENCAO").length;
+    const obsMin =
+      fullVotes.some((v) => v.deputyId === "bento" && v.voto === "OBSTRUCAO")
+        ? Math.max(7, fullVotes.filter((v) => v.voto === "OBSTRUCAO").length)
+        : fullVotes.filter((v) => v.voto === "OBSTRUCAO").length;
+
     const record: NominalVoteRecord = {
       id: `VOT-${Date.now().toString(36).toUpperCase()}`,
-      pauta: (raw.pauta || topic).slice(0, 110),
+      pauta: (raw.pauta || topic)
+        .replace(/\bVisitor\b/gi, "Visitante")
+        .slice(0, 110),
       numeroSessao: `SES-${100 + ledger.roundCount * 7}/2026`,
       placarPlenario: {
-        sim: clamp(raw.placarPlenario?.sim ?? 238, 12, 410),
-        nao: clamp(raw.placarPlenario?.nao ?? 189, 12, 410),
-        abstencao: clamp(raw.placarPlenario?.abstencao ?? 18, 0, 90),
-        obstrucao: clamp(raw.placarPlenario?.obstrucao ?? 7, 0, 90),
+        sim: Math.max(simMin, clamp(raw.placarPlenario?.sim ?? 238, 0, 410)),
+        nao: Math.max(naoMin, clamp(raw.placarPlenario?.nao ?? 189, 0, 410)),
+        abstencao: Math.max(
+          absMin,
+          clamp(raw.placarPlenario?.abstencao ?? 18, 0, 90)
+        ),
+        obstrucao: Math.max(
+          obsMin,
+          clamp(raw.placarPlenario?.obstrucao ?? 7, 0, 90)
+        ),
       },
       resultado: raw.resultado || "ADIADA_3H",
       jabutiDetectado: (
         raw.jabutiDetectado ||
         "Art. 4º-B: Emenda secreta garantindo camarote VIP pro rodeio do cunhado."
-      ).slice(0, 140),
+      )
+        .replace(/\bVisitor\b/gi, "Visitante")
+        .slice(0, 140),
       votosDeputados: fullVotes,
       createdAt: Date.now(),
     };

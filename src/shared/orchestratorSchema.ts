@@ -140,7 +140,10 @@ REGRAS DE COREOGRAFIA DO CAOS ORGANIZADO:
     `.
 6. ` +
     "`dramaticCue`" +
-    `: instrução concreta de 1 frase dizendo a quem reagir e qual contradição ou proposta puxar (sem escrever a fala pronta!).`;
+    `: instrução concreta de 1 frase dizendo a quem reagir e qual contradição ou proposta puxar (sem escrever a fala pronta!).
+7. Escreva ` +
+    "`topicSummary`" +
+    ` e todos os campos EXCLUSIVAMENTE em PORTUGUÊS DO BRASIL (nunca use palavras em inglês como "Visitor"!).`;
 }
 
 export function buildDirectorSchema(activeDeputyIds: string[]) {
@@ -338,6 +341,7 @@ ${context || "(Sem falas prévias)"}
 REGRAS:
 - Cada deputado ativo DEVE votar de forma 100% fiel ao seu papel (ex: em pautas conservadoras/progressistas, Bento e Clarice votam em polos opostos ou Bento marca OBSTRUCAO com seus 7 votos; Vavá vota de acordo com o balcão ou coloca resultado="ADIADA_3H" enfiando um jabuti!).
 - "justificativa": frase curta de até 115 caracteres no jeitão exato do deputado (como declaração de voto no microfone do painel).
-- "placarPlenario": números plausíveis de Câmara dos Deputados (soma entre 380 e 505 deputados; se Bento obstruir, coloque obstrucao >= 7).
+- "placarPlenario": números plausíveis de Câmara dos Deputados (soma entre 380 e 505 deputados; se algum deputado ativo votar ABSTENCAO, abstencao >= 1; se Bento obstruir, obstrucao >= 7).
+- "pauta": título curto e legislativo em PORTUGUÊS DO BRASIL (ex: "PL da Legalização do Aborto" — NUNCA use palavras em inglês como "Visitor").
 - "jabutiDetectado": uma cláusula secreta absurda descoberta no artigo 4º da pauta (até 110 chars).`;
 }
